@@ -38,7 +38,7 @@ function wende(datei,wert,op){
 const dateiVon=op=>op.teil?'plan.json':'rezepte.json';
 function uebernimmStand(rezepte,plan){
   for(const op of offen)op.teil?plan=wende('plan.json',plan,op):rezepte=wende('rezepte.json',rezepte,op);
-  S.rezepte=rezepte;S.basis=plan.basis;S.tage=plan.tage;S.plan=plan.plan;S.geladen=true;
+  S.rezepte=rezepte;S.basis=plan.basis;S.tage=plan.tage;S.radApp=plan.radApp||[];S.plan=plan.plan;S.geladen=true;
   merke('wr-kopie',{rezepte,...plan});
 }
 const fehlertext=e=>e?.status===401?'Der Zugangsschlüssel ist ungültig oder abgelaufen.':e?.status===403||e?.status===404?'Der Schlüssel darf nicht auf rezepte-daten zugreifen.':'Keine Verbindung. Änderungen werden später übertragen.';
@@ -66,7 +66,7 @@ function merkeOp(op){
   const gleich=o=>op.teil?o.teil===op.teil:o.id===op.id&&!o.teil;
   offen=[...offen.filter(o=>sendet||!gleich(o)),JSON.parse(JSON.stringify(op))];
   if(!merke('wr-offen',offen))S.meldung='Der Speicher des Handys ist voll.';
-  merke('wr-kopie',{rezepte:S.rezepte,basis:S.basis,tage:S.tage,plan:S.plan});
+  merke('wr-kopie',{rezepte:S.rezepte,basis:S.basis,tage:S.tage,plan:S.plan,radApp:S.radApp});
   sende();return true;
 }
 const speichereRezept=r=>merkeOp({id:r.id,wert:r});
@@ -89,7 +89,8 @@ const festBis=()=>S.plan.bis||'';
 function datumsliste(){const h=new Date();h.setHours(12,0,0,0);const bis=festBis(),vor=bis>=iso(h)?Math.round((new Date(bis+'T12:00')-h)/864e5)+1:0;return Array.from({length:vor+S.basis.wochen*7},(_,i)=>{const d=new Date(h);d.setDate(h.getDate()+i);return d})}
 const wtag=d=>(d.getDay()+6)%7;
 const istWeg=d=>iso(d) in S.tage.weg;
-const istRad=d=>S.tage.rad[iso(d)]===true;
+/* radApp schreibt die Fitness-App; eine Korrektur im Plan hat Vorrang. */
+const istRad=d=>S.tage.rad[iso(d)]??(S.radApp||[]).includes(iso(d));
 const kannKochen=d=>!istWeg(d)&&!istRad(d)&&S.basis.kochtage.includes(wtag(d));
 const rz=id=>S.rezepte.find(r=>r.id===id);
 /* Rechnet Reste fort. Nach mehr als 4 Kalendertagen wird nichts mehr als Rest eingeplant. */
@@ -214,7 +215,7 @@ function vEin(){
   const reihe=(a,l)=>`<div class="tage">${WT.map((n,i)=>`<button data-a="${a}" data-v="${i}" class="${l.includes(i)?'an':''}" aria-pressed="${l.includes(i)}">${n}</button>`).join('')}</div>`;
   const h=iso(new Date()),weg=Object.entries(S.tage.weg).filter(([k])=>k>=h).sort();
   return `<div class="karte"><b>Kochtage</b><div class="neben">An diesen Tagen darf der Plan Kochen vorsehen.</div><p></p>${reihe('koch',S.basis.kochtage)}</div>
-  <div class="karte"><b>Radtage</b><div class="neben">Kommen aus deinem Kalender. Schreib mir im Chat „Gleich das ab“.</div>${Object.keys(S.tage.rad).filter(k=>k>=h&&S.tage.rad[k]).sort().map(k=>`<div style="margin-top:4px">${tagName(k)}</div>`).join('')||'<div style="margin-top:4px">Zurzeit keine eingetragen.</div>'}</div>
+  <div class="karte"><b>Radtage</b><div class="neben">Kommen automatisch aus deiner Fitness-App.</div>${[...new Set([...(S.radApp||[]),...Object.keys(S.tage.rad)])].filter(k=>k>=h&&istRad(new Date(k+'T12:00'))).sort().map(k=>`<div style="margin-top:4px">${tagName(k)}</div>`).join('')||'<div style="margin-top:4px">Zurzeit keine eingetragen.</div>'}</div>
   <div class="karte"><b>Planzeitraum</b><div class="reihe" style="margin-top:8px">${[1,2,3,4].map(n=>`<button style="padding:0;white-space:nowrap" data-a="wochen" data-v="${n}" class="${S.basis.wochen===n?'an':''}">${n}&nbsp;Wo.</button>`).join('')}</div></div>
   <div class="karte"><b>Außer Haus</b><div class="neben">Diese Tage werden nicht verplant.</div>
   <label for="von">Von</label><input type="date" id="von" min="${h}"><label for="bis">Bis (leer = nur ein Tag)</label><input type="date" id="bis" min="${h}">
@@ -287,7 +288,7 @@ document.addEventListener('change',async e=>{
 /* ---------- Start ---------- */
 function oeffne(t){
   token=t;S.meldung='';
-  const k=lies_('wr-kopie',null);if(k)uebernimmStand(k.rezepte,{basis:k.basis,tage:k.tage,plan:k.plan});
+  const k=lies_('wr-kopie',null);if(k)uebernimmStand(k.rezepte,{basis:k.basis,tage:k.tage,plan:k.plan,radApp:k.radApp});
   zeichne();lade();
 }
 /* Ein begonnener Entwurf bleibt erhalten und erscheint nach dem Entsperren wieder. */

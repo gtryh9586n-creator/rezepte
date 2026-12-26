@@ -18,6 +18,14 @@ async function verschliesse(t,pw){const salz=crypto.getRandomValues(new Uint8Arr
   if(!merke('wr-tresor',{salz:b(salz),iv:b(iv),daten:b(new Uint8Array(d))}))throw new Error('speicher');
   localStorage.removeItem('wr-token')}
 async function schliesseAuf(pw){const t=lies_('wr-tresor',null);return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(t.iv)},await ableiten(pw,u8(t.salz)),u8(t.daten)))}
+/* Face ID: derselbe Schlüssel zusätzlich mit dem Passkey verschlüsselt */
+const gesicht=()=>{const r=lies_('wr-gesicht',null);return lies_('wr-tresor',null)&&GESICHT.moeglich()&&GESICHT.gilt(r)?r:null};
+async function gesichtEin(){const t=token;if(!t)throw new Error('gesperrt');if(!merke('wr-gesicht',await GESICHT.einrichten('Wächter Rezepte',new TextEncoder().encode(t))))throw new Error('speicher')}
+async function gesichtAuf(leise){
+  try{const t=new TextDecoder().decode(await GESICHT.oeffnen(gesicht()));if(!token)oeffne(t)}
+  catch(e){const m=GESICHT.meldung(e);if(m&&!token&&!(leise&&e.name==='NotAllowedError')){S.meldung=m;zeichne()}}
+}
+const gesichtSofort=()=>{if(!token&&gesicht())GESICHT.sofort(()=>{if(!token)gesichtAuf(true)})};
 let token='',offen=lies_('wr-offen',[]),sendet=false,stand='';
 const bereit=()=>!!S.geladen;
 const kopf=()=>({Authorization:'Bearer '+token,Accept:'application/vnd.github+json'});
@@ -203,7 +211,7 @@ function vVerbinden(){
   const zu=!!lies_('wr-tresor',null),alt=!!lies_('wr-token','');
   const konto='<input type="text" name="username" autocomplete="username" value="Wächter Rezepte" readonly aria-label="Konto" style="margin-top:12px">';
   const pw=(id,l,art)=>`<label for="${id}">${l}</label><input id="${id}" type="password" autocomplete="${art}" autocapitalize="off">`;
-  if(zu)return `<form class="karte" id="entsperren"><b>Gesperrt</b><div class="neben">Passwort einfügen, zum Beispiel mit deinem Passwortmanager und Face ID.</div>${konto}${pw('pw','Passwort','current-password')}
+  if(zu)return `<form class="karte" id="entsperren"><b>Gesperrt</b>${gesicht()?'<button type="button" class="haupt" data-a="gesicht" style="width:100%;margin-top:12px">Mit Face ID öffnen</button>':''}<div class="neben" style="margin-top:12px">${gesicht()?'Oder mit Passwort:':'Einmal mit Passwort öffnen, danach kannst du Face ID einschalten.'}</div>${konto}${pw('pw','Passwort','current-password')}
     <p><button class="haupt" type="submit" style="width:100%">Entsperren</button></p><button type="button" data-a="trennen">Passwort vergessen: neu verbinden</button></form>`;
   return `<form class="karte" id="verbinden"><b>${alt?'App absichern':'Mit deinen Rezepten verbinden'}</b><div class="neben">${alt?'Lege ein Passwort fest und speichere es in deinem Passwortmanager.':'Einmalig: GitHub-Schlüssel für rezepte-daten einfügen und ein Passwort festlegen.'}</div>
     ${alt?'':'<label for="tok">GitHub-Schlüssel</label><input id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">'}${konto}
@@ -221,7 +229,7 @@ function vEin(){
   <label for="von">Von</label><input type="date" id="von" min="${h}"><label for="bis">Bis (leer = nur ein Tag)</label><input type="date" id="bis" min="${h}">
   <label for="was">Anlass</label><input id="was" placeholder="z. B. Besuch bei Freunden"><p><button data-a="wegneu">Eintragen</button></p>
   ${weg.map(([k,v])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span>${fmt(new Date(k+'T12:00'))} · ${esc(v)}</span><button data-a="wegx" data-v="${k}" aria-label="Entfernen">✕</button></div>`).join('')}</div>
-  <div class="karte"><b>Verbindung</b><div style="display:grid;gap:8px;margin-top:8px"><button data-a="neuladen">Neu laden</button><button data-a="sperren">Jetzt sperren</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
+  <div class="karte"><b>Verbindung</b><div style="display:grid;gap:8px;margin-top:8px"><button data-a="neuladen">Neu laden</button>${GESICHT.moeglich()?`<button data-a="gesichtein">${gesicht()?'Face ID neu einrichten':'Face ID einrichten'}</button>`:''}<button data-a="sperren">Jetzt sperren</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
 }
 function zeichne(){
   const T={rezepte:['Rezepte',vRezepte,'buch'],neu:['Neu',vNeu,'plus'],plan:['Essensplan',vPlan,'plan'],ein:['Tage',vEin,'regler']};
@@ -262,8 +270,10 @@ document.addEventListener('click',async ev=>{
   else if(a==='loesche'){if(!S.loeschen)S.loeschen=true;else{const id=S.offen;S.loeschen=false;S.offen=null;S.rezepte=S.rezepte.filter(r=>r.id!==id);merkeOp({id,wert:null})}}
   else if(a==='plan'){if(!S.mischen&&simuliere(S.plan.eintraege).some(x=>x.art==='koch'&&!S.plan.fest?.[x.k]))S.mischen=true;else{S.mischen=false;return erstellePlan()}}
   else if(a==='neuladen')return lade();
-  else if(a==='sperren')sperre();
-  else if(a==='trennen'){token='';offen=[];S.geladen=false;S.rezepte=[];S.tab='rezepte';['wr-token','wr-tresor','wr-kopie','wr-offen'].forEach(k=>localStorage.removeItem(k))}
+  else if(a==='gesicht')return gesichtAuf();
+  else if(a==='gesichtein')return GESICHT.anbieten(gesichtEin);
+  else if(a==='sperren')return sperre();
+  else if(a==='trennen'){GESICHT.weg();token='';offen=[];S.geladen=false;S.rezepte=[];S.tab='rezepte';['wr-token','wr-tresor','wr-gesicht','wr-kopie','wr-offen'].forEach(k=>localStorage.removeItem(k))}
   else if(a==='wahl')S.wahlTag=S.wahlTag===v?null:v;
   else if(a==='rad'){const d=new Date(v+'T12:00');S.tage.rad[v]=!istRad(d);speichereTage()}
   else if(a==='weg'){v in S.tage.weg?delete S.tage.weg[v]:S.tage.weg[v]='Unterwegs';speichereTage()}
@@ -292,14 +302,14 @@ function oeffne(t){
   zeichne();lade();
 }
 /* Ein begonnener Entwurf bleibt erhalten und erscheint nach dem Entsperren wieder. */
-function sperre(){token='';S.meldung='';zeichne()}
+function sperre(){GESICHT.weg();token='';S.meldung='';zeichne()}
 document.addEventListener('submit',async e=>{
   e.preventDefault();
   const form=e.target.id,pw=$('#pw').value,knopf=e.target.querySelector('[type=submit]');
   const melde=m=>{S.meldung=m;zeichne()};
   if(form==='entsperren'){
     knopf.disabled=true;
-    try{oeffne(await schliesseAuf(pw))}catch(x){melde('Das Passwort stimmt nicht.')}
+    try{const t=await schliesseAuf(pw);GESICHT.abbrechen();oeffne(t);if(!gesicht())GESICHT.anbieten(gesichtEin)}catch(x){melde('Das Passwort stimmt nicht.')}
     return;
   }
   const t=lies_('wr-token','')||$('#tok').value.trim();
@@ -308,13 +318,13 @@ document.addEventListener('submit',async e=>{
   knopf.disabled=true;
   if(!lies_('wr-token','')){token=t;try{await hole('plan.json')}catch(x){token='';return melde(fehlertext(x))}token=''}
   try{await verschliesse(t,pw)}catch(x){return melde('Speichern hat nicht geklappt.')}
-  oeffne(t);
+  oeffne(t);GESICHT.anbieten(gesichtEin);
 });
-zeichne();
+zeichne();gesichtSofort();
 let weg=0;
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){weg=Date.now();return}
-  if(token&&weg&&Date.now()-weg>5*60000)return sperre();
+  if(token&&weg&&Date.now()-weg>5*60000){sperre();return gesichtSofort()}
   if(!S.entwurf)lade()});
 addEventListener('online',lade);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

@@ -20,21 +20,22 @@ async function verschliesse(t,pw){const salz=crypto.getRandomValues(new Uint8Arr
 async function schliesseAuf(pw){const t=lies_('wr-tresor',null);return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(t.iv)},await ableiten(pw,u8(t.salz)),u8(t.daten)))}
 /* Face ID: derselbe Schlüssel zusätzlich mit dem Passkey verschlüsselt */
 const gesicht=()=>{const r=lies_('wr-gesicht',null);return lies_('wr-tresor',null)&&GESICHT.moeglich()&&GESICHT.gilt(r)?r:null};
-async function gesichtEin(){const t=token;if(!t)throw new Error('gesperrt');if(!merke('wr-gesicht',await GESICHT.einrichten('Wächter Rezepte',new TextEncoder().encode(t))))throw new Error('speicher')}
+async function gesichtEin(){const t=wurzel;if(!t)throw new Error('gesperrt');if(!merke('wr-gesicht',await GESICHT.einrichten('Wächter Rezepte',new TextEncoder().encode(t))))throw new Error('speicher')}
 async function gesichtAuf(leise){
-  try{const t=new TextDecoder().decode(await GESICHT.oeffnen(gesicht()));if(!token)oeffne(t)}
+  try{const t=new TextDecoder().decode(await GESICHT.oeffnen(gesicht()));if(!token)await oeffne(t)}
   catch(e){const m=GESICHT.meldung(e);if(m&&!token&&!(leise&&e.name==='NotAllowedError')){S.meldung=m;zeichne()}}
 }
 const gesichtSofort=()=>{if(!token&&gesicht())GESICHT.sofort(()=>{if(!token)gesichtAuf(true)})};
-let token='',offen=lies_('wr-offen',[]),sendet=false,stand='';
+/* wurzel = erster Schlüssel, den Passwort und Face ID schützen; token = der zurzeit gültige (schluessel.js). */
+let wurzel='',token='',offen=lies_('wr-offen',[]),sendet=false,stand='';
 const bereit=()=>!!S.geladen;
-const kopf=()=>({Authorization:'Bearer '+token,Accept:'application/vnd.github+json'});
-async function hole(datei){
-  const a=await fetch(API+datei,{headers:kopf(),cache:'no-store'});
+const kopf=(t=token)=>({Authorization:'Bearer '+t,Accept:'application/vnd.github+json'});
+async function hole(datei,t=token){
+  const a=await fetch(API+datei,{headers:kopf(t),cache:'no-store'});
   if(!a.ok)throw{status:a.status};
   const j=await a.json();
   let b64=j.content;
-  if(!b64){const g=await fetch(j.git_url,{headers:kopf(),cache:'no-store'});if(!g.ok)throw{status:g.status};b64=(await g.json()).content}
+  if(!b64){const g=await fetch(j.git_url,{headers:kopf(t),cache:'no-store'});if(!g.ok)throw{status:g.status};b64=(await g.json()).content}
   const roh=Uint8Array.from(atob(b64.replace(/\s/g,'')),c=>c.charCodeAt(0));
   return{sha:j.sha,wert:JSON.parse(new TextDecoder().decode(roh))};
 }
@@ -50,6 +51,11 @@ function uebernimmStand(rezepte,plan){
   merke('wr-kopie',{rezepte,...plan});
 }
 const fehlertext=e=>e?.status===401?'Der Zugangsschlüssel ist ungültig oder abgelaufen.':e?.status===403||e?.status===404?'Der Schlüssel darf nicht auf rezepte-daten zugreifen.':'Keine Verbindung. Änderungen werden später übertragen.';
+const neuerSchluessel=()=>({repo:'rezepte-daten',tun:async neu=>{
+  const w=wurzel;await hole('plan.json',neu);if(!w||w!==wurzel)throw{text:'Bitte erst entsperren.'};
+  await SCHLUESSEL.setzen('wr-neu',w,neu);token=neu;stand='';lade();
+}});
+const pruefeAblauf=e=>{if(token&&e?.status===401)SCHLUESSEL.abgelaufen(neuerSchluessel())};
 /* Schickt wartende Änderungen; bei Konflikt wird auf dem neuesten Stand neu angewendet. */
 async function sende(){
   if(sendet||!token||!offen.length)return;
@@ -67,7 +73,7 @@ async function sende(){
       offen=offen.filter(o=>!paket.includes(o));merke('wr-offen',offen);
     }
     stand='';
-  }catch(e){stand=fehlertext(e)}
+  }catch(e){stand=fehlertext(e);pruefeAblauf(e)}
   sendet=false;zeigeStand();
 }
 function merkeOp(op){
@@ -84,7 +90,7 @@ const speicherePlan=()=>merkeOp({teil:'plan',wert:S.plan});
 async function lade(){
   if(!token)return zeichne();
   try{await sende();const[r,p]=await Promise.all([hole('rezepte.json'),hole('plan.json')]);uebernimmStand(r.wert,p.wert);stand=''}
-  catch(e){stand=fehlertext(e)}
+  catch(e){stand=fehlertext(e);pruefeAblauf(e)}
   if(document.activeElement?.matches('input,textarea,select'))zeigeStand();else zeichne();
 }
 function zeigeStand(){const el=$('#sync');el.textContent=!token?(lies_('wr-tresor',null)?'Gesperrt':'Noch nicht verbunden'):stand||(offen.length?'Übertrage …':S.geladen?'Mit GitHub synchron':'Lade …')}
@@ -236,7 +242,7 @@ function vEin(){
   <label for="von">Von</label><input type="date" id="von" min="${h}"><label for="bis">Bis (leer = nur ein Tag)</label><input type="date" id="bis" min="${h}">
   <label for="was">Anlass</label><input id="was" placeholder="z. B. Besuch bei Freunden"><p><button data-a="wegneu">Eintragen</button></p>
   ${weg.map(([k,v])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span>${fmt(new Date(k+'T12:00'))} · ${esc(v)}</span><button data-a="wegx" data-v="${k}" aria-label="Entfernen">✕</button></div>`).join('')}</div>
-  <div class="karte"><b>Verbindung</b><div style="display:grid;gap:8px;margin-top:8px"><button data-a="neuladen">Neu laden</button>${GESICHT.moeglich()?`<button data-a="gesichtein">${gesicht()?'Face ID neu einrichten':'Face ID einrichten'}</button>`:''}<button data-a="sperren">Jetzt sperren</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
+  <div class="karte"><b>Verbindung</b><div style="display:grid;gap:8px;margin-top:8px"><button data-a="neuladen">Neu laden</button>${GESICHT.moeglich()?`<button data-a="gesichtein">${gesicht()?'Face ID neu einrichten':'Face ID einrichten'}</button>`:''}<button data-a="sperren">Jetzt sperren</button><button data-a="tauschen">GitHub-Schlüssel tauschen</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
 }
 function zeichne(){
   const T={rezepte:['Rezepte',vRezepte,'buch'],neu:['Neu',vNeu,'plus'],plan:['Essensplan',vPlan,'plan'],einkauf:['Einkauf',vEinkauf,'korb'],ein:['Tage',vEin,'regler']};
@@ -283,8 +289,9 @@ document.addEventListener('click',async ev=>{
   else if(a==='neuladen')return lade();
   else if(a==='gesicht')return gesichtAuf();
   else if(a==='gesichtein')return GESICHT.anbieten(gesichtEin);
+  else if(a==='tauschen')return SCHLUESSEL.tauschen(neuerSchluessel());
   else if(a==='sperren')return sperre();
-  else if(a==='trennen'){GESICHT.weg();token='';offen=[];S.geladen=false;S.rezepte=[];S.tab='rezepte';['wr-token','wr-tresor','wr-gesicht','wr-kopie','wr-offen'].forEach(k=>localStorage.removeItem(k))}
+  else if(a==='trennen'){GESICHT.weg();SCHLUESSEL.zu();wurzel=token='';offen=[];S.geladen=false;S.rezepte=[];S.tab='rezepte';['wr-token','wr-neu','wr-tresor','wr-gesicht','wr-kopie','wr-offen'].forEach(k=>localStorage.removeItem(k))}
   else if(a==='wahl')S.wahlTag=S.wahlTag===v?null:v;
   else if(a==='rad'){const d=new Date(v+'T12:00');S.tage.rad[v]=!istRad(d);speichereTage()}
   else if(a==='weg'){v in S.tage.weg?delete S.tage.weg[v]:S.tage.weg[v]='Unterwegs';speichereTage()}
@@ -312,20 +319,21 @@ document.addEventListener('change',async e=>{
 });
 
 /* ---------- Start ---------- */
-function oeffne(t){
-  token=t;S.meldung='';
+async function oeffne(t){
+  const gueltig=await SCHLUESSEL.lesen('wr-neu',t);
+  wurzel=t;token=gueltig;S.meldung='';
   const k=lies_('wr-kopie',null);if(k)uebernimmStand(k.rezepte,{basis:k.basis,tage:k.tage,plan:k.plan,radApp:k.radApp,einkauf:k.einkauf});
   zeichne();lade();
 }
 /* Ein begonnener Entwurf bleibt erhalten und erscheint nach dem Entsperren wieder. */
-function sperre(){GESICHT.weg();token='';S.meldung='';zeichne()}
+function sperre(){GESICHT.weg();SCHLUESSEL.zu();wurzel=token='';S.meldung='';zeichne()}
 document.addEventListener('submit',async e=>{
   e.preventDefault();
   const form=e.target.id,pw=$('#pw').value,knopf=e.target.querySelector('[type=submit]');
   const melde=m=>{S.meldung=m;zeichne()};
   if(form==='entsperren'){
     knopf.disabled=true;
-    try{const t=await schliesseAuf(pw);GESICHT.abbrechen();oeffne(t);if(!gesicht())GESICHT.anbieten(gesichtEin)}catch(x){melde('Das Passwort stimmt nicht.')}
+    try{const t=await schliesseAuf(pw);GESICHT.abbrechen();await oeffne(t);if(!gesicht())GESICHT.anbieten(gesichtEin)}catch(x){melde('Das Passwort stimmt nicht.')}
     return;
   }
   const t=lies_('wr-token','')||$('#tok').value.trim();
@@ -333,8 +341,8 @@ document.addEventListener('submit',async e=>{
   if(pw.length<10||pw!==$('#pw2').value){const el=$('#pwfehler')||e.target.appendChild(document.createElement('div'));el.id='pwfehler';el.className='status';el.textContent=pw.length<10?'Das Passwort braucht mindestens 10 Zeichen.':'Die Passwörter sind nicht gleich.';return}
   knopf.disabled=true;
   if(!lies_('wr-token','')){token=t;try{await hole('plan.json')}catch(x){token='';return melde(fehlertext(x))}token=''}
-  try{await verschliesse(t,pw)}catch(x){return melde('Speichern hat nicht geklappt.')}
-  oeffne(t);GESICHT.anbieten(gesichtEin);
+  try{await verschliesse(t,pw);localStorage.removeItem('wr-neu')}catch(x){return melde('Speichern hat nicht geklappt.')}
+  await oeffne(t);GESICHT.anbieten(gesichtEin);
 });
 zeichne();gesichtSofort();
 let weg=0;

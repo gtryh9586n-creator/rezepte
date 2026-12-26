@@ -4,7 +4,7 @@ const IC={korb:'M4 9h16l-2 11H6zM8 9l4-6 4 6M9 13v3M15 13v3',buch:'M4 5a2 2 0 0 
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 const WT=['Mo','Di','Mi','Do','Fr','Sa','So'];
 
-const S={tab:'rezepte',filter:'alle',suche:'',offen:null,entwurf:null,rezepte:[],basis:{kochtage:[0,2,6],radtage:[],wochen:2},tage:{weg:{},rad:{}},plan:{eintraege:{}},geladen:false,meldung:'',busy:false,buchstabe:'',waehle:null,von:null,mischen:false,loeschen:false,wahlTag:null};
+const S={folge:[],tab:'rezepte',filter:'alle',suche:'',offen:null,entwurf:null,rezepte:[],basis:{kochtage:[0,2,6],radtage:[],wochen:2},tage:{weg:{},rad:{}},plan:{eintraege:{}},geladen:false,meldung:'',busy:false,buchstabe:'',waehle:null,von:null,mischen:false,loeschen:false,wahlTag:null};
 
 /* ---------- Daten: privates GitHub-Repository ---------- */
 const API='https://api.github.com/repos/gtryh9586n-creator/rezepte-daten/contents/';
@@ -156,6 +156,7 @@ function liste(){
   const buchstaben=[...new Set(alle.map(anfang))].sort();
   const wahl=buchstaben.includes(S.buchstabe)?S.buchstabe:'';
   const l=wahl?alle.filter(r=>anfang(r)===wahl):alle;
+  S.folge=l.map(r=>r.id);
   let vor='';
   return `<div class="abc" role="group" aria-label="Nach Buchstabe">${['',...buchstaben].map(b=>`<button data-a="abc" data-v="${b}" class="${wahl===b?'an':''}">${b||'A–Z'}</button>`).join('')}</div>
   <p class="neben">${l.length} ${l.length===1?'Rezept':'Rezepte'}</p>`+(l.map(r=>{const b=anfang(r),kopf=b!==vor?`<h2>${b}</h2>`:'';vor=b;
@@ -168,11 +169,21 @@ function planWahl(r){
   return `<label for="intag">In den Essensplan</label><select id="intag"><option value="">Tag wählen …</option>${datumsliste().filter(d=>!istWeg(d)&&!istRad(d)).slice(0,42).map(d=>{const k=iso(d),da=rz(S.plan.eintraege[k]);return `<option value="${k}">${fmt(d)}${da?' · ersetzt '+esc(da.titel):''}</option>`}).join('')}</select>`;
 }
 function setze(k,id){S.plan.eintraege[k]=id;(S.plan.fest||(S.plan.fest={}))[k]='ich';speicherePlan()}
-function vDetail(r){return `<button data-a="zurueck">‹ Zurück</button>
-  <div class="karte"><h2 style="margin-top:8px;font-size:22px">${esc(r.titel)}</h2><div class="neben">${[r.portionen&&esc(r.portionen)+' Portionen',r.dauer&&esc(r.dauer)+' Min.',`reicht ${r.reichtTage} Tage`.replace('1 Tage','1 Tag')].filter(Boolean).join(' · ')}</div>${planWahl(r)}<h2>Deine Bewertung</h2>${wahlSterne(r.sterne)}<p><button data-a="implan" class="${r.imPlan!==false?'an':''}" aria-pressed="${r.imPlan!==false}">${r.imPlan!==false?'✓ Kommt in den Essensplan':'Nicht im Essensplan'}</button></p></div>
+function blaettern(n){
+  const i=S.folge.indexOf(S.offen),id=S.folge[i+n];
+  if(i<0||!id||!rz(id))return;
+  S.offen=id;S.loeschen=false;S.meldung='';zeichne();scrollTo(0,0);
+}
+function blaetterLeiste(r){
+  const i=S.folge.indexOf(r.id),n=S.folge.length;
+  return `<div class="reihe blaettern"><button data-a="blaettern" data-v="-1" ${i>0?'':'disabled'}>‹ Voriges</button><span class="neben">${i<0?'':(i+1)+' von '+n}</span><button data-a="blaettern" data-v="1" ${i>=0&&i<n-1?'':'disabled'}>Nächstes ›</button></div>`;
+}
+function vDetail(r){return `<button data-a="zurueck">‹ Zurück</button>${blaetterLeiste(r)}
+  <div class="karte"><h2 style="margin-top:8px;font-size:22px">${esc(r.titel)}</h2><div class="neben">${[r.portionen&&esc(r.portionen)+' Portionen',r.dauer&&esc(r.dauer)+' Min.',`reicht ${r.reichtTage} Tage`.replace('1 Tage','1 Tag')].filter(Boolean).join(' · ')}</div>${planWahl(r)}<h2>Deine Bewertung</h2>${wahlSterne(r.sterne)}<h2>Reicht für</h2><div class="reihe">${[1,2,3,4].map(n=>`<button data-a="tage" data-v="${n}" class="${r.reichtTage===n?'an':''}" aria-pressed="${r.reichtTage===n}" style="padding:0;white-space:nowrap">${n}&nbsp;${n>1?'Tage':'Tag'}</button>`).join('')}</div><p><button data-a="implan" class="${r.imPlan!==false?'an':''}" aria-pressed="${r.imPlan!==false}">${r.imPlan!==false?'✓ Kommt in den Essensplan':'Nicht im Essensplan'}</button></p></div>
   <div class="karte"><b>Zutaten</b><ul>${zeilen(r.zutaten)}</ul></div>
   <div class="karte"><b>Zubereitung</b><ol>${zeilen(r.schritte)}</ol></div>
   ${r.notiz?`<div class="karte"><b>Notiz</b><div>${esc(r.notiz)}</div></div>`:''}
+  ${blaetterLeiste(r)}
   <div class="reihe" style="margin-top:12px"><button data-a="bearbeite">${ic('stift')}Bearbeiten</button><button data-a="loesche" class="${S.loeschen?'haupt':''}">${S.loeschen?'Wirklich löschen?':'Löschen'}</button></div>`}
 function vNeu(){
   if(S.entwurf){const e=S.entwurf;return `<div class="karte"><b>Bitte prüfen und speichern</b>
@@ -249,7 +260,7 @@ document.addEventListener('click',async ev=>{
   if(a!=='plan')S.mischen=false;
   if(a==='tab'){S.tab=v;S.offen=null;S.waehle=null;if(!S.busy)S.meldung='';scrollTo(0,0)}
   else if(a==='filter')S.filter=v;
-  else if(a==='oeffne'){S.von={tab:S.tab,y:scrollY};S.tab='rezepte';S.offen=v;S.meldung='';zeichne();return scrollTo(0,0)}
+  else if(a==='oeffne'){S.von={tab:S.tab,y:scrollY};if(S.tab!=='rezepte'||!S.folge.includes(v))S.folge=[...S.rezepte].sort((a,b)=>a.titel.localeCompare(b.titel,'de')).map(r=>r.id);S.tab='rezepte';S.offen=v;S.meldung='';zeichne();return scrollTo(0,0)}
   else if(a==='zurueck'){const h=S.von||{tab:'rezepte',y:0};S.tab=h.tab;S.offen=null;S.meldung='';zeichne();return scrollTo(0,h.y)}
   else if(['wocheNr','obst','habich','kopieren','frost'].includes(a))return einkaufAktion(a,v);
   else if(a==='abc'){S.buchstabe=v;$('#liste').innerHTML=liste();return}
@@ -258,6 +269,8 @@ document.addEventListener('click',async ev=>{
   else if(a==='nimm'){setze(S.waehle,S.offen);S.waehle=null;S.offen=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}
   else if(a==='nicht'){delete S.plan.eintraege[v];delete S.plan.fest?.[v];speicherePlan()}
   else if(a==='stern'){const z=S.tab==='neu'?S.entwurf:rz(S.offen);z.sterne=z.sterne===+v?0:+v;if(S.tab!=='neu')speichereRezept(z)}
+  else if(a==='blaettern')return blaettern(+v);
+  else if(a==='tage'){const z=rz(S.offen);z.reichtTage=+v;speichereRezept(z)}
   else if(a==='implan'){const z=rz(S.offen);z.imPlan=z.imPlan===false;speichereRezept(z)}
   else if(a==='reicht')S.entwurf.reichtTage=+v;
   else if(a==='hand')S.entwurf={titel:'',portionen:'',dauer:'',zutaten:'',schritte:'',notiz:'',reichtTage:2,sterne:0,bild:null};
@@ -287,6 +300,10 @@ document.addEventListener('click',async ev=>{
   else if(a==='wegx'){delete S.tage.weg[v];speichereTage()}
   zeichne();
 });
+/* Wischen blättert wie im Kochbuch. */
+let wisch=null;
+document.addEventListener('touchstart',e=>{wisch=S.offen&&S.tab==='rezepte'&&e.touches.length===1&&!e.target.closest('input,select,textarea,.blaettern')?e.touches[0]:null},{passive:true});
+document.addEventListener('touchend',e=>{if(!wisch)return;const t=e.changedTouches[0],x=t.clientX-wisch.clientX,y=t.clientY-wisch.clientY;wisch=null;if(Math.abs(x)>70&&Math.abs(y)<45)blaettern(x<0?1:-1)},{passive:true});
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.dataset.f&&S.entwurf)S.entwurf[t.dataset.f]=t.value;

@@ -38,10 +38,12 @@ function einkaufDaten(){
   const stand=S.einkauf?.[von]||{weg:[],obst:[]};
   return{tage,von,koch,stand,posten:zutatenListe(koch.map(x=>x.r))};
 }
-function joghurtText(){const g=S.einkauf?.gramm;return g?`Joghurt 0,1 %: ${7*g} g (7 × ${g} g)`:'Joghurt 0,1 %: 7 Portionen'}
+/* Joghurt steht jede Woche wieder mit 7 Portionen drin; Anzahl und Haken gelten nur für die jeweilige Woche. */
+const joghurtZahl=stand=>stand.joghurt??7;
+function joghurtText(stand){const n=joghurtZahl(stand),g=S.einkauf?.gramm;return g?`Joghurt 0,1 %: ${n*g} g (${n} × ${g} g)`:`Joghurt 0,1 %: ${n} ${n===1?'Portion':'Portionen'}`}
 function einkaufText(){
   const{stand,posten}=einkaufDaten();
-  return [...posten.filter(p=>!stand.weg.includes(p.k)).map(postenText),joghurtText(),...stand.obst].join('\n');
+  return [...posten.filter(p=>!stand.weg.includes(p.k)).map(postenText),...(stand.weg.includes('joghurt')?[]:[joghurtText(stand)]),...stand.obst.filter(o=>!stand.weg.includes('obst|'+o))].join('\n');
 }
 function vEinkauf(){
   if(!bereit())return '';
@@ -50,6 +52,8 @@ function vEinkauf(){
   const monate=[...new Set([tage[0],tage[6]].map(k=>+k.slice(5,7)-1))];
   const obst=i=>[...new Set(monate.flatMap(m=>SAISON[m][i]))];
   const knoepfe=l=>`<div class="chips">${l.map(o=>`<button data-a="obst" data-v="${o}" class="${stand.obst.includes(o)?'an':''}" aria-pressed="${stand.obst.includes(o)}">${o}</button>`).join('')}</div>`;
+  const zahl=joghurtZahl(stand),alle=['joghurt',...stand.obst.map(o=>'obst|'+o),...posten.map(p=>p.k)];
+  const haken=(k,titel,sub)=>{const da=stand.weg.includes(k);return `<button data-a="habich" data-v="${esc(k)}" aria-pressed="${da}" class="${da?'da':''}"><span class="kreis">${ic('haken')}</span><span class="mitte"><b>${titel}</b><small class="neben">${sub}</small></span></button>`};
   const regional=obst(0),sonst=obst(1).filter(o=>!regional.includes(o));
   return `<div class="reihe">${['Nächste Woche','Übernächste'].map((t,i)=>`<button data-a="wocheNr" data-v="${i}" class="${(S.wocheNr||0)===i?'an':''}">${t}</button>`).join('')}</div>
   <p class="neben">${tagName(tage[0])} bis ${tagName(tage[6])} · Bestellen am Freitag davor</p>
@@ -57,9 +61,10 @@ function vEinkauf(){
   ${fehlt.length?`<p class="warn">Zutaten fehlen bei: ${fehlt.map(x=>esc(x.r.titel)).join(', ')}</p>`:''}
   <div class="karte"><b>Obst zum Joghurt</b><div class="neben">Aus der Region oder vom Lager</div>${knoepfe(regional)}<div class="neben" style="margin-top:8px">Importiert, gerade Saison</div>${knoepfe(sonst)}
   <label for="gramm">Joghurt pro Tag in Gramm (optional)</label><input id="gramm" inputmode="numeric" value="${esc(S.einkauf?.gramm||'')}"></div>
-  <h2>Einkaufsliste</h2><div class="neben">${posten.length?posten.filter(p=>stand.weg.includes(p.k)).length+' von '+posten.length+' Zutaten schon da. ':''}Antippen, was du schon hast.</div>
-  <div class="liste"><div><span class="mitte"><b>${joghurtText()}</b></span></div>${stand.obst.map(o=>`<div><span class="mitte"><b>${esc(o)}</b></span></div>`).join('')}
-  ${posten.map(p=>{const da=stand.weg.includes(p.k);return `<button data-a="habich" data-v="${esc(p.k)}" aria-pressed="${da}" class="${da?'da':''}"><span class="kreis">${ic('haken')}</span><span class="mitte"><b>${esc(postenText(p))}${p.ohne&&p.menge!==null?' + etwas':''}</b><small class="neben">${esc([...p.fuer].join(', '))}</small></span></button>`}).join('')}</div>
+  <h2>Einkaufsliste</h2><div class="neben">${alle.filter(k=>stand.weg.includes(k)).length} von ${alle.length} abgehakt. Tippe an, was du schon hast oder nicht brauchst.</div>
+  <div class="liste"><div class="joghurt${stand.weg.includes('joghurt')?' da':''}"><button data-a="habich" data-v="joghurt" aria-pressed="${stand.weg.includes('joghurt')}"><span class="kreis">${ic('haken')}</span><span class="mitte"><b>Joghurt 0,1 %</b><small class="neben">${zahl} ${zahl===1?'Portion':'Portionen'}${S.einkauf?.gramm?' · '+zahl*S.einkauf.gramm+' g':''}</small></span></button><button data-a="joghurt" data-v="-1" aria-label="Eine Portion Joghurt weniger" ${zahl>1?'':'disabled'}>−</button><span class="anzahl">${zahl}</span><button data-a="joghurt" data-v="1" aria-label="Eine Portion Joghurt mehr" ${zahl<30?'':'disabled'}>+</button></div>
+  ${stand.obst.map(o=>haken('obst|'+o,esc(o),'Zum Joghurt')).join('')}
+  ${posten.map(p=>haken(p.k,esc(postenText(p))+(p.ohne&&p.menge!==null?' + etwas':''),esc([...p.fuer].join(', ')))).join('')}</div>
   <button class="haupt" data-a="kopieren" style="width:100%;margin-top:12px">Liste kopieren</button>`;
 }
 async function einkaufAktion(a,v){
@@ -69,6 +74,7 @@ async function einkaufAktion(a,v){
     zeichne();return scrollTo(0,0);
   }
   if(a==='frost'){const[k,id]=v.split('|'),frost={...S.einkauf.frost};frost[k]===id?delete frost[k]:frost[k]=id;S.einkauf={...S.einkauf,frost};speichereEinkauf();return zeichne()}
+  if(a==='joghurt'){const{von,stand}=einkaufDaten();S.einkauf={...S.einkauf,[von]:{...stand,joghurt:Math.min(30,Math.max(1,joghurtZahl(stand)+ +v))}};speichereEinkauf();return zeichne()}
   const{von,stand}=einkaufDaten(),feld=a==='obst'?'obst':'weg';
   S.einkauf={...S.einkauf,[von]:{...stand,[feld]:um(stand[feld],v)}};
   speichereEinkauf();zeichne();

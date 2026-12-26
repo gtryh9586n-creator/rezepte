@@ -75,7 +75,9 @@ function zeigeStand(){const el=$('#sync');el.textContent=!token?'Noch nicht verb
 
 /* ---------- Plan ---------- */
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-function datumsliste(){const h=new Date();h.setHours(12,0,0,0);return Array.from({length:S.basis.wochen*7},(_,i)=>{const d=new Date(h);d.setDate(h.getDate()+i);return d})}
+const festBis=()=>Object.keys(S.plan.fest||{}).sort().pop()||'';
+/* Reicht der feste Plan weiter als heute, schließt der Planzeitraum daran an. */
+function datumsliste(){const h=new Date();h.setHours(12,0,0,0);const bis=festBis(),vor=bis>=iso(h)?Math.round((new Date(bis+'T12:00')-h)/864e5)+1:0;return Array.from({length:vor+S.basis.wochen*7},(_,i)=>{const d=new Date(h);d.setDate(h.getDate()+i);return d})}
 const wtag=d=>(d.getDay()+6)%7;
 const istWeg=d=>iso(d) in S.tage.weg;
 const istRad=d=>S.tage.rad[iso(d)]??S.basis.radtage.includes(wtag(d));
@@ -93,10 +95,11 @@ function simuliere(eintraege){
     x.rad=istRad(d);return x});
 }
 function erstellePlan(){
-  const liste=datumsliste(),eintraege={},genutzt={};let neu=0;
+  const liste=datumsliste(),fest=S.plan.fest||{},bis=festBis(),eintraege={},genutzt={};let neu=0;
+  for(const k in fest)if(S.plan.eintraege[k])eintraege[k]=S.plan.eintraege[k];
   liste.forEach((d,i)=>{
     const stand=simuliere(eintraege)[i];
-    if(stand.art!=='offen'||!kannKochen(d))return;
+    if(iso(d)<=bis||stand.art!=='offen'||!kannKochen(d))return;
     let bedarf=1;for(let j=i+1;j<liste.length&&j<=i+4&&!kannKochen(liste[j]);j++)if(!istWeg(liste[j]))bedarf++;
     if(i%7===0)neu=0;
     const kand=S.rezepte.filter(r=>r.imPlan!==false).map(r=>{
@@ -108,7 +111,7 @@ function erstellePlan(){
     const w=kand.find(c=>(z-=c.g)<=0)||kand[0];
     if(w){eintraege[iso(d)]=w.r.id;genutzt[w.r.id]=i;if(!w.r.sterne)neu++}
   });
-  S.plan={eintraege};speicherePlan();zeichne();
+  S.plan={eintraege,fest};speicherePlan();zeichne();
 }
 
 /* ---------- Ansichten ---------- */
@@ -158,7 +161,7 @@ function vPlan(){
   ${t.map(x=>{
     let h;
     if(x.art==='weg')h=`<b>Außer Haus</b><div class="neben">${esc(x.text)}</div>`;
-    else if(x.art==='koch')h=`<b>Kochen: ${esc(x.r.titel)}</b><div class="neben">reicht ${x.n} ${x.n>1?'Tage':'Tag'}</div>`;
+    else if(x.art==='koch')h=`<b>Kochen: ${esc(x.r.titel)}</b><div class="neben">reicht ${x.n} ${x.n>1?'Tage':'Tag'}${S.plan.fest?.[x.k]?' · fest aus deinem Kalender':''}</div>`;
     else if(x.art==='rest')h=`<b>${esc(x.r.titel)}</b><div class="neben">Vorgekocht, Tag ${x.i} von ${x.n}</div>`;
     else h=`<b class="warn">Noch nichts da</b><div class="neben">${x.rad?'Radtag: vorher etwas vorkochen oder Vorrat nutzen.':'Kein Kochtag und keine Reste.'}</div>`;
     const w=S.wahlTag===x.k;
@@ -238,7 +241,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
   const t=e.target;
-  if(t.dataset.tag){t.value?S.plan.eintraege[t.dataset.tag]=t.value:delete S.plan.eintraege[t.dataset.tag];speicherePlan();return zeichne()}
+  if(t.dataset.tag){t.value?S.plan.eintraege[t.dataset.tag]=t.value:(delete S.plan.eintraege[t.dataset.tag],delete S.plan.fest?.[t.dataset.tag]);speicherePlan();return zeichne()}
 });
 
 /* ---------- Start ---------- */

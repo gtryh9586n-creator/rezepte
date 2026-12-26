@@ -115,22 +115,16 @@ function simuliere(eintraege){
     x.rad=istRad(d);return x});
 }
 function erstellePlan(){
-  const liste=datumsliste(),fest=S.plan.fest||{},bis=festBis(),eintraege={},genutzt={};let neu=0;
+  const liste=datumsliste(),fest=S.plan.fest||{},bis=festBis(),eintraege={},verlauf=[];
   for(const k in fest)if(S.plan.eintraege[k])eintraege[k]=S.plan.eintraege[k];
+  const merk=(i,id)=>{const r=rz(id);if(r)verlauf.push({i,r})};
+  liste.forEach((d,i)=>merk(i,eintraege[iso(d)]));
   liste.forEach((d,i)=>{
     const stand=simuliere(eintraege)[i];
     if(iso(d)<=bis||stand.art!=='offen'||!kannKochen(d))return;
     let bedarf=1;for(let j=i+1;j<liste.length&&j<=i+4&&!kannKochen(liste[j]);j++)if(!istWeg(liste[j]))bedarf++;
-    if(i%7===0)neu=0;
-    const alle=S.rezepte.filter(r=>r.imPlan!==false),frisch=alle.filter(r=>!zuSpaet(r,d));
-    const kand=(frisch.length?frisch:alle).map(r=>{
-      const s=r.sterne||0;let g=s===0?(neu?0.3:2):[0,0.05,0.2,2,5,8][s];
-      g*=(r.reichtTage||1)>=bedarf?3:(r.reichtTage||1)/bedarf;
-      if(genutzt[r.id]!==undefined)g*=i-genutzt[r.id]<7?0.02:0.3;
-      return{r,g}});
-    let z=Math.random()*kand.reduce((a,c)=>a+c.g,0);
-    const w=kand.find(c=>(z-=c.g)<=0)||kand[0];
-    if(w){eintraege[iso(d)]=w.r.id;genutzt[w.r.id]=i;if(!w.r.sterne)neu++}
+    const r=waehleGericht(d,i,bedarf,verlauf);
+    if(r){eintraege[iso(d)]=r.id;merk(i,r.id)}
   });
   S.plan={eintraege,fest,bis:S.plan.bis};speicherePlan();zeichne();
 }
@@ -208,7 +202,7 @@ function vPlan(){
   ${t.map(x=>{
     let h;
     if(x.art==='weg')h=`<b>Außer Haus</b><div class="neben">${esc(x.text)}</div>`;
-    else if(x.art==='koch')h=`<b>Kochen: ${esc(x.r.titel)}</b><div class="neben">reicht ${x.n} ${x.n>1?'Tage':'Tag'}${S.plan.fest?.[x.k]?(S.plan.fest[x.k]==='ich'?' · von dir gewählt':' · aus deinem Kalender'):''}</div>${frischeHinweis(x.r,x.d)}`;
+    else if(x.art==='koch')h=`<b>Kochen: ${esc(x.r.titel)}</b><div class="neben">reicht ${x.n} ${x.n>1?'Tage':'Tag'}${S.plan.fest?.[x.k]?(S.plan.fest[x.k]==='ich'?' · von dir gewählt':' · aus deinem Kalender'):''}</div>${saisonFehlt(x.r,x.d)?`<div class="neben warn">Gerade keine Saison: ${esc(saisonFehlt(x.r,x.d))}</div>`:''}${frischeHinweis(x.r,x.d)}`;
     else if(x.art==='rest')h=`<b>${esc(x.r.titel)}</b><div class="neben">Vorgekocht, Tag ${x.i} von ${x.n}</div>`;
     else if(x.art==='arbeit')h=`<b>Essen auf der Arbeit</b>${x.wartet.length?`<div class="neben">Rest wartet: ${esc(x.wartet.join(', '))}</div>`:''}`;
     else h=`<b class="warn">Noch nichts da</b><div class="neben">${x.rad?'Radtag: vorher etwas vorkochen oder Vorrat nutzen.':'Kein Kochtag und keine Reste.'}</div>`;
@@ -236,6 +230,7 @@ function vEin(){
   const h=iso(new Date()),weg=Object.entries(S.tage.weg).filter(([k])=>k>=h).sort();
   return `<div class="karte"><b>Kochtage</b><div class="neben">An diesen Tagen darf der Plan Kochen vorsehen.</div><p></p>${reihe('koch',S.basis.kochtage)}</div>
   <div class="karte"><b>Radtage</b><div class="neben">Kommen automatisch aus deiner Fitness-App.</div>${[...new Set([...(S.radApp||[]),...Object.keys(S.tage.rad)])].filter(k=>k>=h&&istRad(new Date(k+'T12:00'))).sort().map(k=>`<div style="margin-top:4px">${tagName(k)}</div>`).join('')||'<div style="margin-top:4px">Zurzeit keine eingetragen.</div>'}</div>
+  <div class="karte"><b>Rezepte für den Essensplan</b><div class="reihe" style="margin-top:8px">${[['1','Nur Weight Watchers'],['','Alle Rezepte']].map(([v,t])=>`<button data-a="nurww" data-v="${v}" class="${nurWW()===!!v?'an':''}" aria-pressed="${nurWW()===!!v}">${t}</button>`).join('')}</div><div class="neben">Gilt für neue Vorschläge. Selbst aussuchen kannst du immer alles.</div></div>
   <div class="karte"><b>Planzeitraum</b><div class="reihe" style="margin-top:8px">${[1,2,3,4].map(n=>`<button style="padding:0;white-space:nowrap" data-a="wochen" data-v="${n}" class="${S.basis.wochen===n?'an':''}">${n}&nbsp;Wo.</button>`).join('')}</div></div>
   <div class="karte"><b>Außer Haus</b><div class="neben">Diese Tage werden nicht verplant.</div>
   <label for="von">Von</label><input type="date" id="von" min="${h}"><label for="bis">Bis (leer = nur ein Tag)</label><input type="date" id="bis" min="${h}">
@@ -271,6 +266,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='stern'){const z=S.tab==='neu'?S.entwurf:rz(S.offen);z.sterne=z.sterne===+v?0:+v;if(S.tab!=='neu')speichereRezept(z)}
   else if(a==='blaettern')return blaettern(+v);
   else if(a==='tage'){const z=rz(S.offen);z.reichtTage=+v;speichereRezept(z)}
+  else if(a==='nurww'){S.basis.nurWW=!!v;speichereBasis()}
   else if(a==='implan'){const z=rz(S.offen);z.imPlan=z.imPlan===false;speichereRezept(z)}
   else if(a==='reicht')S.entwurf.reichtTage=+v;
   else if(a==='hand')S.entwurf={titel:'',portionen:'',dauer:'',zutaten:'',schritte:'',notiz:'',reichtTage:2,sterne:0,bild:null};

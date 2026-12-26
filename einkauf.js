@@ -68,19 +68,19 @@ async function einkaufAktion(a,v){
     try{await navigator.clipboard.writeText(einkaufText());S.meldung='Liste kopiert.'}catch(e){S.meldung='Kopieren hat nicht geklappt.'}
     zeichne();return scrollTo(0,0);
   }
+  if(a==='frost'){const[k,id]=v.split('|'),frost={...S.einkauf.frost};frost[k]===id?delete frost[k]:frost[k]=id;S.einkauf={...S.einkauf,frost};speichereEinkauf();return zeichne()}
   const{von,stand}=einkaufDaten(),feld=a==='obst'?'obst':'weg';
   S.einkauf={...S.einkauf,[von]:{...stand,[feld]:um(stand[feld],v)}};
   speichereEinkauf();zeichne();
 }
 function speichereEinkauf(){
   const alt=iso(new Date(Date.now()-21*864e5));
-  for(const k in S.einkauf)if(k!=='gramm'&&k<alt)delete S.einkauf[k];
+  for(const k in S.einkauf)if(k!=='gramm'&&k!=='frost'&&k<alt)delete S.einkauf[k];
   merkeOp({teil:'einkauf',wert:S.einkauf});
 }
 
-/* Haltbarkeit: Tage nach der Lieferung am Freitag (Samstag = 1). Richtwerte. */
+/* Haltbarkeit: Tage nach der Lieferung am Freitag (Samstag = 1). Richtwerte. Fisch ist immer Tiefkühlware. */
 const FRISCHE=[
-  [2,'Frischer Fisch',/fischfilet|lachs|kabeljau|rotbarsch|wels|zander|forelle|garnele|krabbe|tintenfisch|thunfisch/i],
   [3,'Hackfleisch',/hackfleisch|tatar/i],
   [3,'Frisches Fleisch',/hähnchen|hühnchen|puten|entenbrust|rinder|rumpsteak|schwein|kalbs|lamm|schnitzel/i],
   [4,'Empfindliches Grünzeug, Pilze oder Beeren',/spinat|rucola|feldsalat|friséesalat|eichblatt|sprossen|champignon|pilze|erdbeer|himbeer|brombeer|heidelbeer|johannisbeer|beeren/i],
@@ -97,4 +97,8 @@ function frische(r){
 }
 const nachLieferung=d=>(d.getDay()+2)%7||7;
 const zuSpaet=(r,d)=>{const f=frische(r);return f&&nachLieferung(d)>f.tage?f:null};
-const frischeHinweis=(r,d)=>{const f=zuSpaet(r,d);return f?`<div class="neben warn">${f.was}: nach Lieferung am Freitag bis hierhin evtl. nicht mehr frisch. Einfrieren oder tauschen.</div>`:''};
+function frischeHinweis(r,d){
+  const f=zuSpaet(r,d);if(!f)return '';
+  const k=iso(d),an=S.einkauf?.frost?.[k]===r.id;
+  return `<div class="neben${an?'':' warn'}">${an?f.was+': nach der Lieferung einfrieren.':f.was+': bis hierhin evtl. nicht mehr frisch.'}</div><button data-a="frost" data-v="${k}|${esc(r.id)}" class="${an?'an':''}" aria-pressed="${an}" style="width:100%;margin-top:6px">${an?'Wird eingefroren':'Ich friere es ein'}</button>`;
+}

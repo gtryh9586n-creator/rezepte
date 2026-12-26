@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const IC={korb:'M4 9h16l-2 11H6zM8 9l4-6 4 6M9 13v3M15 13v3',buch:'M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM4 21V5M9 8h7',plan:'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',plus:'M12 5v14M5 12h14',rad:'M5.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM18.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5.5 16.5L9 9h7l2.5 7.5M9 9l3.5 7.5L16 9M8 6h3',regler:'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',foto:'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',datei:'M6 3h8l4 4v14H6zM14 3v4h4',stift:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3'};
-const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
+const IC={pfeil:'M9 5l7 7-7 7',haken:'M5 12l5 5 9-10',korb:'M4 9h16l-2 11H6zM8 9l4-6 4 6M9 13v3M15 13v3',buch:'M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM4 21V5M9 8h7',plan:'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',plus:'M12 5v14M5 12h14',rad:'M5.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM18.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5.5 16.5L9 9h7l2.5 7.5M9 9l3.5 7.5L16 9M8 6h3',regler:'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',foto:'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',datei:'M6 3h8l4 4v14H6zM14 3v4h4',stift:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3'};
+const ic=(n,k='')=>`<svg class="ic ${k}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 const WT=['Mo','Di','Mi','Do','Fr','Sa','So'];
 
 const S={folge:[],tab:'rezepte',filter:'alle',suche:'',offen:null,entwurf:null,rezepte:[],basis:{kochtage:[0,2,6],radtage:[],wochen:2},tage:{weg:{},rad:{}},plan:{eintraege:{}},geladen:false,meldung:'',busy:false,buchstabe:'',waehle:null,von:null,mischen:false,loeschen:false,wahlTag:null};
@@ -93,7 +93,8 @@ async function lade(){
   catch(e){stand=fehlertext(e);pruefeAblauf(e)}
   if(document.activeElement?.matches('input,textarea,select'))zeigeStand();else zeichne();
 }
-function zeigeStand(){const el=$('#sync');el.textContent=!token?(lies_('wr-tresor',null)?'Gesperrt':'Noch nicht verbunden'):stand||(offen.length?'Übertrage …':S.geladen?'Mit GitHub synchron':'Lade …')}
+function zeigeStand(){const el=$('#sync');el.textContent=!token?(lies_('wr-tresor',null)?'Gesperrt':'Noch nicht verbunden'):stand||(offen.length?'Übertrage …':S.geladen?heuteText():'Lade …')}
+function heuteText(){const x=simuliere(S.plan.eintraege).find(x=>x.k===iso(new Date()));return !x?'':x.art==='weg'?'Heute außer Haus':x.art==='arbeit'?'Heute Essen auf der Arbeit':x.r?'Heute: '+x.r.titel:'Heute ist noch nichts geplant'}
 
 /* ---------- Plan ---------- */
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -145,8 +146,9 @@ function vRezepte(){
   if(S.offen&&rz(S.offen))return vDetail(rz(S.offen));
   return `${S.waehle?`<div class="karte" style="border:1px solid var(--akzent);margin:0 0 12px"><b>Aussuchen für ${tagName(S.waehle)}</b><p style="margin:8px 0 0"><button data-a="abbrechen">Abbrechen</button></p></div>`:''}
   <input id="suche" type="search" placeholder="Titel oder Zutat suchen" aria-label="Suchen" value="${esc(S.suche)}">
-  <div class="chips">${Object.entries(FILTER).map(([k,v])=>`<button data-a="filter" data-v="${k}" class="${S.filter===k?'an':''}">${v[0]}</button>`).join('')}</div>
-  <div id="liste">${liste()}</div>`;
+  <div class="rolle">${Object.entries(FILTER).map(([k,v])=>`<button data-a="filter" data-v="${k}" class="${S.filter===k?'an':''}">${v[0]}</button>`).join('')}</div>
+  <div id="liste">${liste()}</div>
+  ${S.waehle?'':`<button class="haupt" data-a="tab" data-v="neu" style="width:100%;margin-top:16px">${ic('plus')}Neues Rezept</button>`}`;
 }
 function liste(){
   if(!bereit())return '';
@@ -157,10 +159,8 @@ function liste(){
   const wahl=buchstaben.includes(S.buchstabe)?S.buchstabe:'';
   const l=wahl?alle.filter(r=>anfang(r)===wahl):alle;
   S.folge=l.map(r=>r.id);
-  let vor='';
-  return `<div class="abc" role="group" aria-label="Nach Buchstabe">${['',...buchstaben].map(b=>`<button data-a="abc" data-v="${b}" class="${wahl===b?'an':''}">${b||'A–Z'}</button>`).join('')}</div>
-  <p class="neben">${l.length} ${l.length===1?'Rezept':'Rezepte'}</p>`+(l.map(r=>{const b=anfang(r),kopf=b!==vor?`<h2>${b}</h2>`:'';vor=b;
-    return kopf+`<button class="rz" data-a="oeffne" data-v="${esc(r.id)}"><span><b>${esc(r.titel)}</b>${sterne(r.sterne)}<span class="neben" style="display:block">reicht ${r.reichtTage} ${r.reichtTage>1?'Tage':'Tag'}${r.dauer?' · '+esc(r.dauer)+' Min.':''}</span></span></button>`}).join('')||'<p class="neben">Nichts gefunden.</p>');
+  return `<div class="rolle eng" role="group" aria-label="Nach Buchstabe">${['',...buchstaben].map(b=>`<button data-a="abc" data-v="${b}" class="${wahl===b?'an':''}">${b||'A–Z'}</button>`).join('')}</div>
+  <p class="neben" style="margin:12px 0 0">${l.length} ${l.length===1?'Rezept':'Rezepte'}</p>`+(l.length?`<div class="liste">${l.map(r=>`<button data-a="oeffne" data-v="${esc(r.id)}"><span class="mitte"><b>${esc(r.titel)}</b><small class="neben">${r.sterne?sterne(r.sterne)+' · ':'Nie gekocht · '}${r.reichtTage} ${r.reichtTage>1?'Tage':'Tag'}${r.dauer?' · '+esc(r.dauer)+' Min.':''}</small></span>${ic('pfeil','pfeil')}</button>`).join('')}</div>`:'<p class="neben">Nichts gefunden.</p>');
 }
 const wahlSterne=n=>`<div class="wahl" role="group" aria-label="Bewertung">${[1,2,3,4,5].map(i=>`<button data-a="stern" data-v="${i}" class="${i<=n?'voll':''}" aria-label="${i} Sterne">★</button>`).join('')}</div><div class="neben">${n?'Erneut auf denselben Stern tippen entfernt die Bewertung.':'Noch nie gekocht – keine Bewertung.'}</div>`;
 const zeilen=t=>String(t||'').split('\n').map(s=>s.trim()).filter(Boolean).map(s=>`<li>${esc(s)}</li>`).join('');
@@ -178,11 +178,12 @@ function blaetterLeiste(r){
   const i=S.folge.indexOf(r.id),n=S.folge.length;
   return `<div class="reihe blaettern"><button data-a="blaettern" data-v="-1" ${i>0?'':'disabled'}>‹ Voriges</button><span class="neben">${i<0?'':(i+1)+' von '+n}</span><button data-a="blaettern" data-v="1" ${i>=0&&i<n-1?'':'disabled'}>Nächstes ›</button></div>`;
 }
-function vDetail(r){return `<button data-a="zurueck">‹ Zurück</button>${blaetterLeiste(r)}
-  <div class="karte"><h2 style="margin-top:8px;font-size:22px">${esc(r.titel)}</h2><div class="neben">${[r.portionen&&esc(r.portionen)+' Portionen',r.dauer&&esc(r.dauer)+' Min.',`reicht ${r.reichtTage} Tage`.replace('1 Tage','1 Tag')].filter(Boolean).join(' · ')}</div>${planWahl(r)}<h2>Deine Bewertung</h2>${wahlSterne(r.sterne)}<h2>Reicht für</h2><div class="reihe">${[1,2,3,4].map(n=>`<button data-a="tage" data-v="${n}" class="${r.reichtTage===n?'an':''}" aria-pressed="${r.reichtTage===n}" style="padding:0;white-space:nowrap">${n}&nbsp;${n>1?'Tage':'Tag'}</button>`).join('')}</div><p><button data-a="implan" class="${r.imPlan!==false?'an':''}" aria-pressed="${r.imPlan!==false}">${r.imPlan!==false?'✓ Kommt in den Essensplan':'Nicht im Essensplan'}</button></p></div>
+function vDetail(r){const pos=S.folge.indexOf(r.id),n=S.folge.length;return `<div class="oben blaettern" style="margin:0"><button data-a="zurueck">‹ Zurück</button><span class="neben">${pos<0?'':(pos+1)+' von '+n}</span><button data-a="blaettern" data-v="-1" aria-label="Voriges Rezept" ${pos>0?'':'disabled'}>‹</button><button data-a="blaettern" data-v="1" aria-label="Nächstes Rezept" ${pos>=0&&pos<n-1?'':'disabled'}>›</button></div>
+  <div class="karte"><h2 style="margin-top:8px;font-size:22px">${esc(r.titel)}</h2><div class="neben">${[r.portionen&&esc(r.portionen)+' Portionen',r.dauer&&esc(r.dauer)+' Min.',`reicht ${r.reichtTage} Tage`.replace('1 Tage','1 Tag')].filter(Boolean).join(' · ')}</div>${planWahl(r)}</div>
   <div class="karte"><b>Zutaten</b><ul>${zeilen(r.zutaten)}</ul></div>
   <div class="karte"><b>Zubereitung</b><ol>${zeilen(r.schritte)}</ol></div>
   ${r.notiz?`<div class="karte"><b>Notiz</b><div>${esc(r.notiz)}</div></div>`:''}
+  <div class="karte"><h2 style="margin-top:0">Deine Bewertung</h2>${wahlSterne(r.sterne)}<h2>Reicht für</h2><div class="reihe">${[1,2,3,4].map(n=>`<button data-a="tage" data-v="${n}" class="${r.reichtTage===n?'an':''}" aria-pressed="${r.reichtTage===n}" style="padding:0;white-space:nowrap">${n}&nbsp;${n>1?'Tage':'Tag'}</button>`).join('')}</div><p><button data-a="implan" class="${r.imPlan!==false?'an':''}" aria-pressed="${r.imPlan!==false}">${r.imPlan!==false?'✓ Kommt in den Essensplan':'Nicht im Essensplan'}</button></p></div>
   ${blaetterLeiste(r)}
   <div class="reihe" style="margin-top:12px"><button data-a="bearbeite">${ic('stift')}Bearbeiten</button><button data-a="loesche" class="${S.loeschen?'haupt':''}">${S.loeschen?'Wirklich löschen?':'Löschen'}</button></div>`}
 function vNeu(){
@@ -195,30 +196,55 @@ function vNeu(){
    <label for="not">Notiz</label><input id="not" data-f="notiz" value="${esc(e.notiz)}">
    <label>Bewertung</label>${wahlSterne(e.sterne)}
    <div class="reihe" style="margin-top:16px"><button class="haupt" data-a="speichern" ${S.busy?'disabled':''}>Speichern</button><button data-a="verwerfen">Verwerfen</button></div></div>`}
-  return `<div class="karte"><b>Foto, PDF oder Rezeptbuch</b><div class="neben">Schick es mir im Claude-Chat. Ich lese es aus und trage die Rezepte hier ein.</div></div>
+  return `<button data-a="tab" data-v="rezepte">‹ Zurück</button><div class="karte"><b>Foto, PDF oder Rezeptbuch</b><div class="neben">Schick es mir im Claude-Chat. Ich lese es aus und trage die Rezepte hier ein.</div></div>
   <p><button class="haupt" data-a="hand" style="width:100%">${ic('stift')}Von Hand anlegen</button></p>`;
 }
 const fmt=d=>d.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'});
 const tagName=k=>fmt(new Date(k+'T12:00'));
+const planZeile=x=>{
+  const h=x.k===iso(new Date()),teil=[];let titel,klasse='leise',warn=[];
+  if(x.art==='weg'){titel='Außer Haus';teil.push(esc(x.text))}
+  else if(x.art==='koch'){titel=esc(x.r.titel);klasse='';teil.push('Kochen, reicht '+x.n+(x.n>1?' Tage':' Tag'));const f=S.plan.fest?.[x.k];if(f)teil.push(f==='ich'?'von dir gewählt':'aus deinem Kalender');
+    if(saisonFehlt(x.r,x.d))warn.push('Gerade keine Saison: '+esc(saisonFehlt(x.r,x.d)));
+    const z=zuSpaet(x.r,x.d);if(z)S.einkauf?.frost?.[x.k]===x.r.id?teil.push('wird eingefroren'):warn.push(z.was+': evtl. nicht mehr frisch')}
+  else if(x.art==='rest'){titel=esc(x.r.titel);teil.push('Vorgekocht, Tag '+x.i+' von '+x.n)}
+  else if(x.art==='arbeit'){titel='Essen auf der Arbeit';if(x.wartet.length)teil.push('Rest wartet: '+esc(x.wartet.join(', ')))}
+  else{titel='Noch nichts da';warn.push(x.rad?'Radtag: vorher etwas vorkochen oder Vorrat nutzen':'Kein Kochtag und keine Reste')}
+  if(x.verfallen)warn.push('Älter als 4 Tage, nicht mehr eingeplant: '+esc(x.verfallen.join(', ')));
+  return{h,titel,klasse,teil:teil.join(' · '),warn}};
+const wtKurz=d=>WT[wtag(d)];
 function vPlan(){
   if(!bereit())return '';
-  const t=simuliere(S.plan.eintraege),hat=t.some(x=>x.art==='koch');
-  return `<button class="haupt" data-a="plan" style="width:100%" ${S.rezepte.length?'':'disabled'}>${S.mischen?'Vorschläge wirklich neu mischen?':hat?'Plan neu mischen':'Essensplan erstellen'}</button>
-  <p class="neben">${S.rezepte.length?'Lieblinge kommen öfter dran. Selbst gewählte Gerichte bleiben beim Mischen stehen.'+(festBis()>=iso(new Date())?' Neue Vorschläge gibt es erst nach dem '+tagName(festBis())+'.':''):'Lege zuerst ein paar Rezepte an.'}</p>
-  ${t.map(x=>{
-    let h;
-    if(x.art==='weg')h=`<b>Außer Haus</b><div class="neben">${esc(x.text)}</div>`;
-    else if(x.art==='koch')h=`<b>Kochen: ${esc(x.r.titel)}</b><div class="neben">reicht ${x.n} ${x.n>1?'Tage':'Tag'}${S.plan.fest?.[x.k]?(S.plan.fest[x.k]==='ich'?' · von dir gewählt':' · aus deinem Kalender'):''}</div>${saisonFehlt(x.r,x.d)?`<div class="neben warn">Gerade keine Saison: ${esc(saisonFehlt(x.r,x.d))}</div>`:''}${frischeHinweis(x.r,x.d)}`;
-    else if(x.art==='rest')h=`<b>${esc(x.r.titel)}</b><div class="neben">Vorgekocht, Tag ${x.i} von ${x.n}</div>`;
-    else if(x.art==='arbeit')h=`<b>Essen auf der Arbeit</b>${x.wartet.length?`<div class="neben">Rest wartet: ${esc(x.wartet.join(', '))}</div>`:''}`;
-    else h=`<b class="warn">Noch nichts da</b><div class="neben">${x.rad?'Radtag: vorher etwas vorkochen oder Vorrat nutzen.':'Kein Kochtag und keine Reste.'}</div>`;
-    const w=S.wahlTag===x.k;
-    return `<div class="karte tag ${x.art}"><div class="neben">${x.k===iso(new Date())?'Heute · ':''}${fmt(x.d)}${x.rad?' · Radtag':''}</div>${h}${x.verfallen?`<div class="neben warn">Nicht mehr eingeplant, älter als 4 Tage: ${esc(x.verfallen.join(', '))}</div>`:''}
-    ${x.art==='rest'||x.art==='offen'?`<button data-a="arbeit" data-v="${x.k}" style="width:100%;margin-top:8px">${x.art==='rest'?'Esse auf der Arbeit, Rest verschieben':'Esse auf der Arbeit'}</button>`:x.art==='arbeit'?`<button data-a="arbeit" data-v="${x.k}" style="width:100%;margin-top:8px">Doch zu Hause essen</button>`:''}
-    <div class="reihe" style="margin-top:8px">${x.r?`<button data-a="oeffne" data-v="${esc(x.r.id)}">Rezept</button>`:''}<button data-a="wahl" data-v="${x.k}" aria-expanded="${w}">Ändern</button></div>
-    ${w?`${x.art==='weg'||x.rad?'':`<div class="reihe" style="margin-top:8px"><button class="haupt" data-a="aussuchen" data-v="${x.k}">Rezept aussuchen</button>${x.art==='koch'?`<button data-a="nicht" data-v="${x.k}">Nicht kochen</button>`:''}</div>`}
-    <div class="reihe" style="margin-top:8px"><button data-a="rad" data-v="${x.k}" class="${x.rad?'an':''}">${ic('rad')}Radtag</button><button data-a="weg" data-v="${x.k}" class="${x.art==='weg'?'an':''}">Außer Haus</button></div>`:''}</div>`}).join('')}`;
+  const t=simuliere(S.plan.eintraege),hat=t.some(x=>x.art==='koch');let woche='',out='';
+  for(const x of t){
+    const mo=new Date(x.d);mo.setDate(mo.getDate()-wtag(mo));const w=iso(mo),z=planZeile(x);
+    if(w!==woche){const jetzt=new Date();jetzt.setHours(12,0,0,0);jetzt.setDate(jetzt.getDate()-wtag(jetzt));const n=Math.round((mo-jetzt)/6048e5);
+      out+=(woche?'</div>':'')+`<h2>${n===0?'Diese Woche':n===1?'Nächste Woche':'Woche ab '+fmt(mo)}</h2><div class="liste">`;woche=w}
+    out+=`<button data-a="wahl" data-v="${x.k}" class="${z.klasse}${z.h?' heute':''}" aria-haspopup="dialog"><span class="datum">${z.h?'Heute':wtKurz(x.d)}<b>${x.d.getDate()}</b></span><span class="mitte"><b class="t">${z.titel}</b>${z.teil?`<small class="neben">${z.teil}</small>`:''}${z.warn.map(w=>`<small class="warn">${w}</small>`).join('')}</span>${x.rad?ic('rad'):''}${ic('pfeil','pfeil')}</button>`;
+  }
+  const knopf=`<button class="${hat&&!S.mischen?'':'haupt'}" data-a="plan" style="width:100%;margin-top:16px" ${S.rezepte.length?'':'disabled'}>${S.mischen?'Vorschläge wirklich neu mischen?':hat?'Plan neu mischen':'Essensplan erstellen'}</button>
+  <p class="neben">${S.rezepte.length?'Lieblinge kommen öfter dran. Selbst gewählte Gerichte bleiben beim Mischen stehen.'+(festBis()>=iso(new Date())?' Neue Vorschläge gibt es erst nach dem '+tagName(festBis())+'.':''):'Lege zuerst ein paar Rezepte an.'}</p>`;
+  return hat?out+'</div>'+knopf:knopf+out+'</div>';
 }
+/* Aktionen zu einem Tag, als Blatt von unten */
+function tagBlatt(k){
+  const x=simuliere(S.plan.eintraege).find(x=>x.k===k);if(!x)return '';
+  const z=planZeile(x);
+  return `<div class="neben">${z.h?'Heute · ':''}${fmt(x.d)}</div><h2>${z.titel}</h2>${z.teil?`<div class="neben">${z.teil}</div>`:''}${z.warn.map(w=>`<div class="neben warn">${w}</div>`).join('')}
+  ${x.r?`<button class="haupt" data-a="oeffne" data-v="${esc(x.r.id)}">Rezept ansehen</button>`:''}
+  ${x.art==='koch'&&zuSpaet(x.r,x.d)?frostKnopf(x.r,x.k):''}
+  ${x.art==='weg'||x.rad?'':`<button class="${x.r?'':'haupt'}" data-a="aussuchen" data-v="${k}">${x.art==='koch'?'Anderes Rezept aussuchen':'Rezept aussuchen'}</button>`}
+  ${x.art==='koch'?`<button data-a="nicht" data-v="${k}">Nicht kochen</button>`:''}
+  ${x.art==='rest'||x.art==='offen'?`<button data-a="arbeit" data-v="${k}">${x.art==='rest'?'Esse auf der Arbeit, Rest verschieben':'Esse auf der Arbeit'}</button>`:x.art==='arbeit'?`<button data-a="arbeit" data-v="${k}">Doch zu Hause essen</button>`:''}
+  <div class="reihe" style="margin-top:10px"><button data-a="rad" data-v="${k}" class="${x.rad?'an':''}" aria-pressed="${x.rad}">${ic('rad')}Radtag</button><button data-a="weg" data-v="${k}" class="${x.art==='weg'?'an':''}" aria-pressed="${x.art==='weg'}">Außer Haus</button></div>
+  <button data-a="wahl" data-v="${k}">Schließen</button>`;
+}
+function zeigeBlatt(){
+  const b=$('#blatt'),html=token&&S.tab==='plan'&&S.wahlTag?tagBlatt(S.wahlTag):'';
+  if(html){b.innerHTML=html;if(!b.open)b.showModal()}else if(b.open)b.close();
+}
+/* Leisten zum Wischen: das Ausgewählte bleibt sichtbar. */
+const rolle=()=>document.querySelectorAll('.rolle').forEach(r=>{const a=r.querySelector('.an');if(a)r.scrollLeft=a.offsetLeft-r.offsetLeft-60});
 function vVerbinden(){
   const zu=!!lies_('wr-tresor',null),alt=!!lies_('wr-token','');
   const konto='<input type="text" name="username" autocomplete="username" value="Wächter Rezepte" readonly aria-label="Konto" style="margin-top:12px">';
@@ -245,12 +271,17 @@ function vEin(){
   <div class="karte"><b>Verbindung</b><div style="display:grid;gap:8px;margin-top:8px"><button data-a="neuladen">Neu laden</button>${GESICHT.moeglich()?`<button data-a="gesichtein">${gesicht()?'Face ID neu einrichten':'Face ID einrichten'}</button>`:''}<button data-a="sperren">Jetzt sperren</button><button data-a="tauschen">GitHub-Schlüssel tauschen</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
 }
 function zeichne(){
-  const T={rezepte:['Rezepte',vRezepte,'buch'],neu:['Neu',vNeu,'plus'],plan:['Essensplan',vPlan,'plan'],einkauf:['Einkauf',vEinkauf,'korb'],ein:['Tage',vEin,'regler']};
-  $('#titel').textContent=T[S.tab][0];
+  const T={rezepte:['Rezepte',vRezepte,'buch'],plan:['Essensplan',vPlan,'plan'],einkauf:['Einkauf',vEinkauf,'korb'],neu:[S.entwurf?.id?'Rezept bearbeiten':'Neues Rezept',vNeu],ein:['Einstellungen',vEin]};
+  $('#titel').textContent=token?T[S.tab][0]:'Rezepte';
   zeigeStand();
-  $('#main').innerHTML=(S.meldung?`<div class="status" role="status">${esc(S.meldung)}</div>`:'')+(token?T[S.tab][1]():vVerbinden());
-  $('#nav').innerHTML=Object.entries(T).map(([k,v])=>`<button data-a="tab" data-v="${k}" class="${S.tab===k?'an':''}">${ic(v[2])}${v[0]}</button>`).join('');
+  $('#main').innerHTML=(S.meldung?`<div class="status" role="status" style="margin:0 0 12px">${esc(S.meldung)}</div>`:'')+(token?T[S.tab][1]():vVerbinden());
+  const aktiv=S.tab==='neu'?'rezepte':S.tab;
+  $('#nav').innerHTML=token?Object.entries(T).filter(([,v])=>v[2]).map(([k,v])=>`<button data-a="tab" data-v="${k}" class="${aktiv===k?'an':''}" ${aktiv===k?'aria-current="page"':''}>${ic(v[2])}${v[0]}</button>`).join(''):'';
+  $('#nav').style.display=token?'':'none';$('#gear').hidden=!token;$('#gear').className=S.tab==='ein'?'an':'';
+  rolle();zeigeBlatt();
 }
+$('#blatt').addEventListener('close',()=>{if(!$('#blatt').open)S.wahlTag=null});
+$('#blatt').addEventListener('click',e=>{if(e.target===e.currentTarget){const r=e.target.getBoundingClientRect();if(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)e.target.close()}});
 
 /* ---------- Bedienung ---------- */
 const um=(l,i)=>l.includes(i)?l.filter(x=>x!==i):[...l,i];
@@ -259,12 +290,13 @@ document.addEventListener('click',async ev=>{
   const a=b.dataset.a,v=b.dataset.v;
   if(a!=='loesche')S.loeschen=false;
   if(a!=='plan')S.mischen=false;
+  if(['tab','oeffne','aussuchen','nicht','arbeit'].includes(a))S.wahlTag=null;
   if(a==='tab'){S.tab=v;S.offen=null;S.waehle=null;if(!S.busy)S.meldung='';scrollTo(0,0)}
   else if(a==='filter')S.filter=v;
   else if(a==='oeffne'){S.von={tab:S.tab,y:scrollY};if(S.tab!=='rezepte'||!S.folge.includes(v))S.folge=[...S.rezepte].sort((a,b)=>a.titel.localeCompare(b.titel,'de')).map(r=>r.id);S.tab='rezepte';S.offen=v;S.meldung='';zeichne();return scrollTo(0,0)}
   else if(a==='zurueck'){const h=S.von||{tab:'rezepte',y:0};S.tab=h.tab;S.offen=null;S.meldung='';zeichne();return scrollTo(0,h.y)}
   else if(['wocheNr','obst','habich','kopieren','frost'].includes(a))return einkaufAktion(a,v);
-  else if(a==='abc'){S.buchstabe=v;$('#liste').innerHTML=liste();return}
+  else if(a==='abc'){S.buchstabe=v;$('#liste').innerHTML=liste();return rolle()}
   else if(a==='aussuchen'){S.waehle=v;S.planY=scrollY;S.tab='rezepte';S.offen=null;scrollTo(0,0)}
   else if(a==='abbrechen'){S.waehle=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}
   else if(a==='nimm'){setze(S.waehle,S.offen);S.waehle=null;S.offen=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}
@@ -277,7 +309,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='reicht')S.entwurf.reichtTage=+v;
   else if(a==='hand')S.entwurf={titel:'',portionen:'',dauer:'',zutaten:'',schritte:'',notiz:'',reichtTage:2,sterne:0,bild:null};
   else if(a==='bearbeite'){S.entwurf={...rz(S.offen)};S.tab='neu';scrollTo(0,0)}
-  else if(a==='verwerfen'){S.entwurf=null;S.meldung=''}
+  else if(a==='verwerfen'){S.entwurf=null;S.meldung='';S.tab='rezepte'}
   else if(a==='speichern'){
     const e=S.entwurf;if(!e.titel.trim()){S.meldung='Bitte gib einen Titel ein.';return zeichne()}
     if(!bereit()){S.meldung='Deine Daten laden noch.';return zeichne()}

@@ -53,13 +53,13 @@ function vEinkauf(){
   const regional=obst(0),sonst=obst(1).filter(o=>!regional.includes(o));
   return `<div class="reihe">${['Nächste Woche','Übernächste'].map((t,i)=>`<button data-a="wocheNr" data-v="${i}" class="${(S.wocheNr||0)===i?'an':''}">${t}</button>`).join('')}</div>
   <p class="neben">${tagName(tage[0])} bis ${tagName(tage[6])} · Bestellen am Freitag davor</p>
-  <div class="karte"><b>Gekocht wird</b>${koch.map(x=>`<div style="margin-top:4px">${tagName(x.k)} · ${esc(x.r.titel)}<div class="neben">${x.r.portionen?'Mengen für '+esc(x.r.portionen)+' Portionen':'Portionen unbekannt'}</div>${frischeHinweis(x.r,new Date(x.k+'T12:00'))}</div>`).join('')||'<div class="neben">Noch nichts geplant.</div>'}
-  ${fehlt.length?`<p class="warn">Zutaten fehlen bei: ${fehlt.map(x=>esc(x.r.titel)).join(', ')}</p>`:''}</div>
+  <h2>Gekocht wird</h2>${koch.length?`<div class="liste">${koch.map(x=>`<div><span class="datum">${WT[wtag(x.d)]}<b>${x.d.getDate()}</b></span><span class="mitte"><b>${esc(x.r.titel)}</b><small class="neben">${x.r.portionen?'Mengen für '+esc(x.r.portionen)+' Portionen':'Portionen unbekannt'}</small>${frischeHinweis(x.r,new Date(x.k+'T12:00'))}</span></div>`).join('')}</div>`:'<div class="neben">Noch nichts geplant.</div>'}
+  ${fehlt.length?`<p class="warn">Zutaten fehlen bei: ${fehlt.map(x=>esc(x.r.titel)).join(', ')}</p>`:''}
   <div class="karte"><b>Obst zum Joghurt</b><div class="neben">Aus der Region oder vom Lager</div>${knoepfe(regional)}<div class="neben" style="margin-top:8px">Importiert, gerade Saison</div>${knoepfe(sonst)}
   <label for="gramm">Joghurt pro Tag in Gramm (optional)</label><input id="gramm" inputmode="numeric" value="${esc(S.einkauf?.gramm||'')}"></div>
-  <div class="karte"><b>Einkaufsliste</b><div class="neben">Antippen, was du schon hast.</div>
-  <div style="margin-top:8px">${joghurtText()}</div>${stand.obst.map(o=>`<div>${esc(o)}</div>`).join('')}
-  ${posten.map(p=>{const da=stand.weg.includes(p.k);return `<button data-a="habich" data-v="${esc(p.k)}" aria-pressed="${da}" style="display:block;width:100%;text-align:left;margin-top:8px;font-weight:400;padding:8px 12px;${da?'text-decoration:line-through;color:var(--neben)':''}">${esc(postenText(p))}${p.ohne&&p.menge!==null?' + etwas':''}<span class="neben" style="display:block">${esc([...p.fuer].join(', '))}</span></button>`}).join('')}</div>
+  <h2>Einkaufsliste</h2><div class="neben">${posten.length?posten.filter(p=>stand.weg.includes(p.k)).length+' von '+posten.length+' Zutaten schon da. ':''}Antippen, was du schon hast.</div>
+  <div class="liste"><div><span class="mitte"><b>${joghurtText()}</b></span></div>${stand.obst.map(o=>`<div><span class="mitte"><b>${esc(o)}</b></span></div>`).join('')}
+  ${posten.map(p=>{const da=stand.weg.includes(p.k);return `<button data-a="habich" data-v="${esc(p.k)}" aria-pressed="${da}" class="${da?'da':''}"><span class="kreis">${ic('haken')}</span><span class="mitte"><b>${esc(postenText(p))}${p.ohne&&p.menge!==null?' + etwas':''}</b><small class="neben">${esc([...p.fuer].join(', '))}</small></span></button>`}).join('')}</div>
   <button class="haupt" data-a="kopieren" style="width:100%;margin-top:12px">Liste kopieren</button>`;
 }
 async function einkaufAktion(a,v){
@@ -100,5 +100,7 @@ const zuSpaet=(r,d)=>{const f=frische(r);return f&&nachLieferung(d)>f.tage?f:nul
 function frischeHinweis(r,d){
   const f=zuSpaet(r,d);if(!f)return '';
   const k=iso(d),an=S.einkauf?.frost?.[k]===r.id;
-  return `<div class="neben${an?'':' warn'}">${an?f.was+': nach der Lieferung einfrieren.':f.was+': bis hierhin evtl. nicht mehr frisch.'}</div><button data-a="frost" data-v="${k}|${esc(r.id)}" class="${an?'an':''}" aria-pressed="${an}" style="width:100%;margin-top:6px">${an?'Wird eingefroren':'Ich friere es ein'}</button>`;
+  return `<div class="neben${an?'':' warn'}">${an?f.was+': nach der Lieferung einfrieren.':f.was+': bis hierhin evtl. nicht mehr frisch.'}</div>${frostKnopf(r,k)}`;
 }
+
+function frostKnopf(r,k){const an=S.einkauf?.frost?.[k]===r.id;return `<button data-a="frost" data-v="${k}|${esc(r.id)}" class="${an?'an':''}" aria-pressed="${an}" style="width:100%;margin-top:6px">${an?'Wird eingefroren':'Ich friere es ein'}</button>`}

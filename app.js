@@ -10,7 +10,15 @@ const S={tab:'rezepte',filter:'alle',suche:'',offen:null,entwurf:null,rezepte:[]
 const API='https://api.github.com/repos/gtryh9586n-creator/rezepte-daten/contents/';
 const lies_=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const merke=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
-let token=lies_('wr-token',''),offen=lies_('wr-offen',[]),sendet=false,stand='';
+/* Der Schlüssel liegt nur verschlüsselt auf dem Gerät; im Klartext nur im Speicher, solange entsperrt ist. */
+const b=u=>btoa(String.fromCharCode(...u)),u8=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function ableiten(pw,salz){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:salz,iterations:600000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function verschliesse(t,pw){const salz=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const d=await crypto.subtle.encrypt({name:'AES-GCM',iv},await ableiten(pw,salz),new TextEncoder().encode(t));
+  if(!merke('wr-tresor',{salz:b(salz),iv:b(iv),daten:b(new Uint8Array(d))}))throw new Error('speicher');
+  localStorage.removeItem('wr-token')}
+async function schliesseAuf(pw){const t=lies_('wr-tresor',null);return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(t.iv)},await ableiten(pw,u8(t.salz)),u8(t.daten)))}
+let token='',offen=lies_('wr-offen',[]),sendet=false,stand='';
 const bereit=()=>!!S.geladen;
 const kopf=()=>({Authorization:'Bearer '+token,Accept:'application/vnd.github+json'});
 async function hole(datei){
@@ -71,7 +79,7 @@ async function lade(){
   catch(e){stand=fehlertext(e)}
   if(document.activeElement?.matches('input,textarea,select'))zeigeStand();else zeichne();
 }
-function zeigeStand(){const el=$('#sync');el.textContent=!token?'Noch nicht verbunden':stand||(offen.length?'Übertrage …':S.geladen?'Mit GitHub synchron':'Lade …')}
+function zeigeStand(){const el=$('#sync');el.textContent=!token?(lies_('wr-tresor',null)?'Gesperrt':'Noch nicht verbunden'):stand||(offen.length?'Übertrage …':S.geladen?'Mit GitHub synchron':'Lade …')}
 
 /* ---------- Plan ---------- */
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -171,10 +179,15 @@ function vPlan(){
     <div class="reihe" style="margin-top:8px"><button data-a="rad" data-v="${x.k}" class="${x.rad?'an':''}">${ic('rad')}Radtag</button><button data-a="weg" data-v="${x.k}" class="${x.art==='weg'?'an':''}">Außer Haus</button></div>`:''}</div>`}).join('')}`;
 }
 function vVerbinden(){
-  return `<form class="karte" id="verbinden"><b>Mit deinen Rezepten verbinden</b><div class="neben">Füge den GitHub-Schlüssel ein, der nur für rezepte-daten gilt. Er bleibt auf diesem Gerät.</div>
-  <input type="text" autocomplete="username" value="rezepte-daten" readonly aria-label="Konto" style="margin-top:12px">
-  <label for="tok">Zugangsschlüssel</label><input id="tok" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
-  <p><button class="haupt" type="submit" style="width:100%">Verbinden</button></p></form>`;
+  const zu=!!lies_('wr-tresor',null),alt=!!lies_('wr-token','');
+  const konto='<input type="text" name="username" autocomplete="username" value="Wächter Rezepte" readonly aria-label="Konto" style="margin-top:12px">';
+  const pw=(id,l,art)=>`<label for="${id}">${l}</label><input id="${id}" type="password" autocomplete="${art}" autocapitalize="off">`;
+  if(zu)return `<form class="karte" id="entsperren"><b>Gesperrt</b><div class="neben">Passwort einfügen, zum Beispiel mit deinem Passwortmanager und Face ID.</div>${konto}${pw('pw','Passwort','current-password')}
+    <p><button class="haupt" type="submit" style="width:100%">Entsperren</button></p><button type="button" data-a="trennen">Passwort vergessen: neu verbinden</button></form>`;
+  return `<form class="karte" id="verbinden"><b>${alt?'App absichern':'Mit deinen Rezepten verbinden'}</b><div class="neben">${alt?'Lege ein Passwort fest und speichere es in deinem Passwortmanager.':'Einmalig: GitHub-Schlüssel für rezepte-daten einfügen und ein Passwort festlegen.'}</div>
+    ${alt?'':'<label for="tok">GitHub-Schlüssel</label><input id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">'}${konto}
+    ${pw('pw','Neues Passwort (mindestens 10 Zeichen)','new-password')}${pw('pw2','Passwort wiederholen','new-password')}
+    <p><button class="haupt" type="submit" style="width:100%">Speichern</button></p></form>`;
 }
 function vEin(){
   if(!bereit())return '';
@@ -187,7 +200,7 @@ function vEin(){
   <div class="reihe"><div><label for="von">Von</label><input type="date" id="von" min="${h}"></div><div><label for="bis">Bis</label><input type="date" id="bis" min="${h}"></div></div>
   <label for="was">Anlass</label><input id="was" placeholder="z. B. Besuch bei Freunden"><p><button data-a="wegneu">Eintragen</button></p>
   ${weg.map(([k,v])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span>${fmt(new Date(k+'T12:00'))} · ${esc(v)}</span><button data-a="wegx" data-v="${k}" aria-label="Entfernen">✕</button></div>`).join('')}</div>
-  <div class="karte"><b>Verbindung</b><div class="reihe" style="margin-top:8px"><button data-a="neuladen">Neu laden</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
+  <div class="karte"><b>Verbindung</b><div class="reihe" style="margin-top:8px"><button data-a="neuladen">Neu laden</button><button data-a="sperren">Jetzt sperren</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
 }
 function zeichne(){
   const T={rezepte:['Rezepte',vRezepte,'buch'],neu:['Neu',vNeu,'plus'],plan:['Essensplan',vPlan,'plan'],ein:['Meine Tage',vEin,'regler']};
@@ -222,7 +235,8 @@ document.addEventListener('click',async ev=>{
   else if(a==='loesche'){if(!S.loeschen)S.loeschen=true;else{const id=S.offen;S.loeschen=false;S.offen=null;S.rezepte=S.rezepte.filter(r=>r.id!==id);merkeOp({id,wert:null})}}
   else if(a==='plan')return erstellePlan();
   else if(a==='neuladen')return lade();
-  else if(a==='trennen'){token='';offen=[];S.geladen=false;S.rezepte=[];S.tab='rezepte';['wr-token','wr-kopie','wr-offen'].forEach(k=>localStorage.removeItem(k))}
+  else if(a==='sperren')sperre();
+  else if(a==='trennen'){token='';offen=[];S.geladen=false;S.rezepte=[];S.tab='rezepte';['wr-token','wr-tresor','wr-kopie','wr-offen'].forEach(k=>localStorage.removeItem(k))}
   else if(a==='wahl')S.wahlTag=S.wahlTag===v?null:v;
   else if(a==='rad'){const d=new Date(v+'T12:00');S.tage.rad[v]=!istRad(d);speichereTage()}
   else if(a==='weg'){v in S.tage.weg?delete S.tage.weg[v]:S.tage.weg[v]='Unterwegs';speichereTage()}
@@ -245,15 +259,35 @@ document.addEventListener('change',async e=>{
 });
 
 /* ---------- Start ---------- */
-document.addEventListener('submit',async e=>{
-  e.preventDefault();const t=$('#tok').value.trim();if(!t)return;
+function oeffne(t){
   token=t;S.meldung='';
-  try{await hole('plan.json')}catch(x){token='';S.meldung=fehlertext(x);return zeichne()}
-  merke('wr-token',token);zeichne();lade();
+  const k=lies_('wr-kopie',null);if(k)uebernimmStand(k.rezepte,{basis:k.basis,tage:k.tage,plan:k.plan});
+  zeichne();lade();
+}
+/* Ein begonnener Entwurf bleibt erhalten und erscheint nach dem Entsperren wieder. */
+function sperre(){token='';S.meldung='';zeichne()}
+document.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const form=e.target.id,pw=$('#pw').value,knopf=e.target.querySelector('[type=submit]');
+  const melde=m=>{S.meldung=m;zeichne()};
+  if(form==='entsperren'){
+    knopf.disabled=true;
+    try{oeffne(await schliesseAuf(pw))}catch(x){melde('Das Passwort stimmt nicht.')}
+    return;
+  }
+  const t=lies_('wr-token','')||$('#tok').value.trim();
+  if(!t)return;
+  if(pw.length<10||pw!==$('#pw2').value){const el=$('#pwfehler')||e.target.appendChild(document.createElement('div'));el.id='pwfehler';el.className='status';el.textContent=pw.length<10?'Das Passwort braucht mindestens 10 Zeichen.':'Die Passwörter sind nicht gleich.';return}
+  knopf.disabled=true;
+  if(!lies_('wr-token','')){token=t;try{await hole('plan.json')}catch(x){token='';return melde(fehlertext(x))}token=''}
+  try{await verschliesse(t,pw)}catch(x){return melde('Speichern hat nicht geklappt.')}
+  oeffne(t);
 });
-const kopie=lies_('wr-kopie',null);
-if(token&&kopie)uebernimmStand(kopie.rezepte,{basis:kopie.basis,tage:kopie.tage,plan:kopie.plan});
-zeichne();lade();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!S.entwurf)lade()});
+zeichne();
+let weg=0;
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){weg=Date.now();return}
+  if(token&&weg&&Date.now()-weg>5*60000)return sperre();
+  if(!S.entwurf)lade()});
 addEventListener('online',lade);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

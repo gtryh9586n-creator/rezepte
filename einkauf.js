@@ -53,7 +53,7 @@ function vEinkauf(){
   const regional=obst(0),sonst=obst(1).filter(o=>!regional.includes(o));
   return `<div class="reihe">${['Nächste Woche','Übernächste'].map((t,i)=>`<button data-a="wocheNr" data-v="${i}" class="${(S.wocheNr||0)===i?'an':''}">${t}</button>`).join('')}</div>
   <p class="neben">${tagName(tage[0])} bis ${tagName(tage[6])} · Bestellen am Freitag davor</p>
-  <div class="karte"><b>Gekocht wird</b>${koch.map(x=>`<div style="margin-top:4px">${tagName(x.k)} · ${esc(x.r.titel)}<div class="neben">${x.r.portionen?'Mengen für '+esc(x.r.portionen)+' Portionen':'Portionen unbekannt'}</div></div>`).join('')||'<div class="neben">Noch nichts geplant.</div>'}
+  <div class="karte"><b>Gekocht wird</b>${koch.map(x=>`<div style="margin-top:4px">${tagName(x.k)} · ${esc(x.r.titel)}<div class="neben">${x.r.portionen?'Mengen für '+esc(x.r.portionen)+' Portionen':'Portionen unbekannt'}</div>${frischeHinweis(x.r,new Date(x.k+'T12:00'))}</div>`).join('')||'<div class="neben">Noch nichts geplant.</div>'}
   ${fehlt.length?`<p class="warn">Zutaten fehlen bei: ${fehlt.map(x=>esc(x.r.titel)).join(', ')}</p>`:''}</div>
   <div class="karte"><b>Obst zum Joghurt</b><div class="neben">Aus der Region oder vom Lager</div>${knoepfe(regional)}<div class="neben" style="margin-top:8px">Importiert, gerade Saison</div>${knoepfe(sonst)}
   <label for="gramm">Joghurt pro Tag in Gramm (optional)</label><input id="gramm" inputmode="numeric" value="${esc(S.einkauf?.gramm||'')}"></div>
@@ -77,3 +77,24 @@ function speichereEinkauf(){
   for(const k in S.einkauf)if(k!=='gramm'&&k<alt)delete S.einkauf[k];
   merkeOp({teil:'einkauf',wert:S.einkauf});
 }
+
+/* Haltbarkeit: Tage nach der Lieferung am Freitag (Samstag = 1). Richtwerte. */
+const FRISCHE=[
+  [2,'Frischer Fisch',/fischfilet|lachs|kabeljau|rotbarsch|wels|zander|forelle|garnele|krabbe|tintenfisch|thunfisch/i],
+  [3,'Hackfleisch',/hackfleisch|tatar/i],
+  [3,'Frisches Fleisch',/hähnchen|hühnchen|puten|entenbrust|rinder|rumpsteak|schwein|kalbs|lamm|schnitzel/i],
+  [4,'Empfindliches Grünzeug, Pilze oder Beeren',/spinat|rucola|feldsalat|friséesalat|eichblatt|sprossen|champignon|pilze|erdbeer|himbeer|brombeer|heidelbeer|johannisbeer|beeren/i],
+  [6,'Blattsalat',/salat/i]];
+const HAELT=/\bTK\b|gefr|konserve|dose|räucher|stremel|schinken|aufschnitt|salami|würstchen|brühe|fond|sauce|dressing|stäbchen|vegan|wacholder|krautsalat/i;
+function frische(r){
+  let knapp=null;
+  for(const z of String(r.zutaten||'').split('\n')){
+    if(HAELT.test(z))continue;
+    const f=FRISCHE.find(f=>f[2].test(z));
+    if(f&&(!knapp||f[0]<knapp[0]))knapp=f;
+  }
+  return knapp&&{tage:knapp[0],was:knapp[1]};
+}
+const nachLieferung=d=>(d.getDay()+2)%7||7;
+const zuSpaet=(r,d)=>{const f=frische(r);return f&&nachLieferung(d)>f.tage?f:null};
+const frischeHinweis=(r,d)=>{const f=zuSpaet(r,d);return f?`<div class="neben warn">${f.was}: nach Lieferung am Freitag bis hierhin evtl. nicht mehr frisch. Einfrieren oder tauschen.</div>`:''};

@@ -122,7 +122,8 @@ function erstellePlan(){
     if(iso(d)<=bis||stand.art!=='offen'||!kannKochen(d))return;
     let bedarf=1;for(let j=i+1;j<liste.length&&j<=i+4&&!kannKochen(liste[j]);j++)if(!istWeg(liste[j]))bedarf++;
     if(i%7===0)neu=0;
-    const kand=S.rezepte.filter(r=>r.imPlan!==false).map(r=>{
+    const alle=S.rezepte.filter(r=>r.imPlan!==false),frisch=alle.filter(r=>!zuSpaet(r,d));
+    const kand=(frisch.length?frisch:alle).map(r=>{
       const s=r.sterne||0;let g=s===0?(neu?0.3:2):[0,0.05,0.2,2,5,8][s];
       g*=(r.reichtTage||1)>=bedarf?3:(r.reichtTage||1)/bedarf;
       if(genutzt[r.id]!==undefined)g*=i-genutzt[r.id]<7?0.02:0.3;
@@ -196,7 +197,7 @@ function vPlan(){
   ${t.map(x=>{
     let h;
     if(x.art==='weg')h=`<b>Außer Haus</b><div class="neben">${esc(x.text)}</div>`;
-    else if(x.art==='koch')h=`<b>Kochen: ${esc(x.r.titel)}</b><div class="neben">reicht ${x.n} ${x.n>1?'Tage':'Tag'}${S.plan.fest?.[x.k]?(S.plan.fest[x.k]==='ich'?' · von dir gewählt':' · aus deinem Kalender'):''}</div>`;
+    else if(x.art==='koch')h=`<b>Kochen: ${esc(x.r.titel)}</b><div class="neben">reicht ${x.n} ${x.n>1?'Tage':'Tag'}${S.plan.fest?.[x.k]?(S.plan.fest[x.k]==='ich'?' · von dir gewählt':' · aus deinem Kalender'):''}</div>${frischeHinweis(x.r,x.d)}`;
     else if(x.art==='rest')h=`<b>${esc(x.r.titel)}</b><div class="neben">Vorgekocht, Tag ${x.i} von ${x.n}</div>`;
     else if(x.art==='arbeit')h=`<b>Essen auf der Arbeit</b>${x.wartet.length?`<div class="neben">Rest wartet: ${esc(x.wartet.join(', '))}</div>`:''}`;
     else h=`<b class="warn">Noch nichts da</b><div class="neben">${x.rad?'Radtag: vorher etwas vorkochen oder Vorrat nutzen.':'Kein Kochtag und keine Reste.'}</div>`;

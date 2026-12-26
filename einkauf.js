@@ -28,33 +28,57 @@ function einkaufWoche(f=einkaufFreitag()){
   for(let k=plusTage(lieferung(f),1);k<=bis;k=plusTage(k,1))l.push(k);
   return l;
 }
-const EINHEIT='kg|g|ml|l|EL|TL|Prisen?|Dosen?|Bund|Zehen?|Scheiben?|Stängel|Stiele?|Päckchen|Packung(?:en)?|Handvoll|Becher|Glas';
-const ZEILE=new RegExp(`^(\\d+(?:[.,]\\d+)?|[½¼¾])?\\s*(?:(${EINHEIT})(?=\\s))?\\s*(.+)$`);
+const EINHEIT='kg|g|ml|l|EL|El|TL|Prisen?|Dosen?|Bund|Zehen?|Scheiben?|Stängel|Stiele?|Päckchen|Packung(?:en)?|Handvoll|Becher|Glas';
+const ZEILE=new RegExp(`^(?:-\\s*)?(\\d+\\/\\d+|\\d+(?:[.,]\\d+)?|[½¼¾])?\\s*(?:(${EINHEIT})(?=\\s))?\\s*(.+)$`);
 const BRUCH={'½':0.5,'¼':0.25,'¾':0.75};
 /* Zusammengezählt wird nur, was in Name und Einheit genau übereinstimmt. */
 function zutatenListe(gerichte){
   const m=new Map();
   for(const r of gerichte)for(const z of String(r.zutaten||'').split('\n').map(t=>t.trim()).filter(Boolean)){
-    const t=z.match(ZEILE),menge=t[1]?BRUCH[t[1]]??parseFloat(t[1].replace(',','.')):null,einheit=t[2]||'',name=t[3];
+    const t=z.match(ZEILE),menge=t[1]?BRUCH[t[1]]??(t[1].includes('/')?t[1].split('/')[0]/t[1].split('/')[1]:parseFloat(t[1].replace(',','.'))):null,einheit=t[2]||'',name=t[3];
     const k=(einheit+'|'+name).toLowerCase(),e=m.get(k)||{k,name,einheit,menge:null,ohne:false,fuer:new Set()};
     if(menge===null)e.ohne=true;else e.menge=(e.menge||0)+menge;
     e.fuer.add(r.titel);m.set(k,e);
   }
   return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name,'de'));
 }
+/* Vorrat: Was normalerweise im Haus ist, kommt nicht auf die Liste, sondern wird nur zum Prüfen gesammelt. */
+const VORRAT=/^((meer|rauch)?salz(flocken)?|([a-zäöü]+ )?\S*pfeffer(körner)?|\S*öl|\S*brühe|\S*fond|(puder|rohr|vanille|vanillin)?zucker|\S*mehl( typ \d+)?|(speise|kartoffel)stärke|\S*essig|balsamico( essig)?|sojaso?[sß]e|sojasauce|worcester\S*( sauce)?|tabasco|\S*senf|senf(saat|körner|samen)|\S*honig|\S*sirup|tomatenmark|sambal( oelek)?|harissa(paste)?|currypaste|\S*pulver|paprika edelsüß|muskat(nuss)?|(kreuz)?kümmel(samen)?|zimt(stangen?)?|curry|oregano|thymian|majoran|rosmarin|lorbeer(blatt|blätter)?|kurkuma|safran|chiliflocken|trockenhefe|([a-zäöü]+ )?\S*gewürz(mischung)?|italienische kräuter|kräuter der provence)$/;
+const BEIWORT=/^(etwas|eine?|prise|msp\.?|tropfen|spritzer|pck\.?|pkt\.?|tassen?|cl|tube|gehäufte[rs]?|teelöffel|esslöffel|feine?[sr]?|grobe?[sr]?|schwarze[rns]?|weiße[rns]?|brauner?|neutrales|dunkler|flüssiger|mildes?|gemahlene[rns]?|getrocknete[rns]?|geräuchertes)\s+/;
+const NEBENWORT=/^(optional|ganz|gemahlen|fein|mild|braun|edelsüß|aus der mühle|nach bedarf|zum \S+)?$/;
+/* Gibt die Vorratsnamen einer Zeile zurück, oder null, wenn sie auf die Einkaufsliste gehört. */
+function vorratNamen(p){
+  if(/frisch|zweig|getrocknete tomaten|knoblauch(?!pulver)|zwiebel(?!pulver)/i.test(p.name)||/^(Bund|Stängel|Stiele?)/i.test(p.einheit))return null;
+  const namen=[];
+  for(let t of p.name.replace(/\([^)]*\)/g,'').split(/,|\/| und | oder /)){
+    t=t.trim();let n=t.toLowerCase().replace(/ (aus der mühle|zum .*|nach bedarf)$/,'');
+    n=n.replace(/^[\d½¼¾\/ -]*(el|tl) /,'').replace(/^salz pfeffer$/,'salz');
+    while(BEIWORT.test(n))n=n.replace(BEIWORT,'');
+    if(NEBENWORT.test(n))continue;
+    if(!(VORRAT.test(n)||(/^(TL|Prisen?)$/.test(p.einheit)&&/^(paprika|chili|ingwer)$/.test(n))))return null;
+    namen.push(n==='italienische kräuter'?'Italienische Kräuter':n.replace(/(^| )(?!der )([a-zäöü])/g,(m,a,b)=>a+b.toUpperCase()));
+  }
+  return namen.length?namen:null;
+}
 const postenText=e=>[e.menge===null?'':String(Math.round(e.menge*100)/100).replace('.',','),e.einheit,e.name].filter(Boolean).join(' ');
 function einkaufDaten(f=einkaufFreitag()){
   const tage=einkaufWoche(f),von=plusTage(f,1); // von ist nur der Schlüssel der Woche und bleibt beim Verschieben gleich
   const koch=simuliere(S.plan.eintraege).filter(x=>x.art==='koch'&&tage.includes(x.k));
   const stand=S.einkauf?.[von]||{weg:[],obst:[]};
-  return{tage,von,koch,stand,posten:zutatenListe(koch.map(x=>x.r))};
+  const posten=[],vorrat=new Map();
+  for(const p of zutatenListe(koch.map(x=>x.r))){
+    const n=vorratNamen(p);
+    if(!n){posten.push(p);continue}
+    for(const name of n){const k='vorrat|'+name.toLowerCase(),e=vorrat.get(k)||{k,name,fuer:new Set()};p.fuer.forEach(t=>e.fuer.add(t));vorrat.set(k,e)}
+  }
+  return{tage,von,koch,stand,posten,vorrat:[...vorrat.values()].sort((a,b)=>a.name.localeCompare(b.name,'de'))};
 }
 /* Joghurt steht jede Woche wieder drin, eine Portion pro Tag; Anzahl und Haken gelten nur für die jeweilige Woche. */
 const joghurtZahl=(stand,tage)=>stand.joghurt??tage.length;
 function joghurtText(stand,tage){const n=joghurtZahl(stand,tage),g=S.einkauf?.gramm;return g?`Joghurt 0,1 %: ${n*g} g (${n} × ${g} g)`:`Joghurt 0,1 %: ${n} ${n===1?'Portion':'Portionen'}`}
 function einkaufText(){
-  const{stand,posten,tage}=einkaufDaten();
-  return [...posten.filter(p=>!stand.weg.includes(p.k)).map(postenText),...(stand.weg.includes('joghurt')?[]:[joghurtText(stand,tage)]),...stand.obst.filter(o=>!stand.weg.includes('obst|'+o))].join('\n');
+  const{stand,posten,tage,vorrat}=einkaufDaten(),dazu=vorrat.filter(p=>stand.vorrat?.includes(p.k)&&!stand.weg.includes(p.k)).map(p=>p.name);
+  return [...posten.filter(p=>!stand.weg.includes(p.k)).map(postenText),...(stand.weg.includes('joghurt')?[]:[joghurtText(stand,tage)]),...stand.obst.filter(o=>!stand.weg.includes('obst|'+o)),...dazu].join('\n');
 }
 function lieferKarte(){
   const f=einkaufFreitag(),l=lieferung(f),h=iso(new Date()),lang=k=>new Date(k+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
@@ -75,12 +99,13 @@ function setzeLieferung(tag){
 }
 function vEinkauf(){
   if(!bereit())return '';
-  const{tage,koch,stand,posten}=einkaufDaten();
+  const{tage,koch,stand,posten,vorrat}=einkaufDaten();
+  const dazu=vorrat.filter(p=>stand.vorrat?.includes(p.k));
   const fehlt=koch.filter(x=>!String(x.r.zutaten||'').trim());
   const monate=[...new Set([tage[0],tage[tage.length-1]].map(k=>+k.slice(5,7)-1))];
   const obst=i=>[...new Set(monate.flatMap(m=>SAISON[m][i]))];
   const knoepfe=l=>`<div class="chips">${l.map(o=>`<button data-a="obst" data-v="${o}" class="${stand.obst.includes(o)?'an':''}" aria-pressed="${stand.obst.includes(o)}">${o}</button>`).join('')}</div>`;
-  const zahl=joghurtZahl(stand,tage),alle=['joghurt',...stand.obst.map(o=>'obst|'+o),...posten.map(p=>p.k)];
+  const zahl=joghurtZahl(stand,tage),alle=['joghurt',...stand.obst.map(o=>'obst|'+o),...posten.map(p=>p.k),...dazu.map(p=>p.k)];
   const haken=(k,titel,sub)=>{const da=stand.weg.includes(k);return `<button data-a="habich" data-v="${esc(k)}" aria-pressed="${da}" class="${da?'da':''}"><span class="kreis">${ic('haken')}</span><span class="mitte"><b>${titel}</b><small class="neben">${sub}</small></span></button>`};
   const regional=obst(0),sonst=obst(1).filter(o=>!regional.includes(o));
   return `<div class="reihe">${['Nächste Woche','Übernächste'].map((t,i)=>`<button data-a="wocheNr" data-v="${i}" class="${(S.wocheNr||0)===i?'an':''}">${t}</button>`).join('')}</div>
@@ -93,7 +118,9 @@ function vEinkauf(){
   <h2>Einkaufsliste</h2><div class="neben">${alle.filter(k=>stand.weg.includes(k)).length} von ${alle.length} abgehakt. Tippe an, was du schon hast oder nicht brauchst.</div>
   <div class="liste"><div class="joghurt${stand.weg.includes('joghurt')?' da':''}"><button data-a="habich" data-v="joghurt" aria-pressed="${stand.weg.includes('joghurt')}"><span class="kreis">${ic('haken')}</span><span class="mitte"><b>Joghurt 0,1 %</b><small class="neben">${zahl} ${zahl===1?'Portion':'Portionen'}${S.einkauf?.gramm?' · '+zahl*S.einkauf.gramm+' g':''}</small></span></button><button data-a="joghurt" data-v="-1" aria-label="Eine Portion Joghurt weniger" ${zahl>1?'':'disabled'}>−</button><span class="anzahl">${zahl}</span><button data-a="joghurt" data-v="1" aria-label="Eine Portion Joghurt mehr" ${zahl<30?'':'disabled'}>+</button></div>
   ${stand.obst.map(o=>haken('obst|'+o,esc(o),'Zum Joghurt')).join('')}
-  ${posten.map(p=>haken(p.k,esc(postenText(p))+(p.ohne&&p.menge!==null?' + etwas':''),esc([...p.fuer].join(', ')))).join('')}</div>
+  ${posten.map(p=>haken(p.k,esc(postenText(p))+(p.ohne&&p.menge!==null?' + etwas':''),esc([...p.fuer].join(', ')))).join('')}
+  ${dazu.map(p=>haken(p.k,esc(p.name),'Vorrat nachkaufen')).join('')}</div>
+  ${vorrat.length?`<div class="karte"><b>Vorrat kurz prüfen</b><div class="neben">Davon gehe ich aus, dass du es hast. Geht etwas zur Neige, tippe es an, dann kommt es auf die Liste.</div><div class="chips">${vorrat.map(p=>`<button data-a="vorrat" data-v="${esc(p.k)}" class="${stand.vorrat?.includes(p.k)?'an':''}" aria-pressed="${!!stand.vorrat?.includes(p.k)}">${esc(p.name)}</button>`).join('')}</div></div>`:''}
   <button class="haupt" data-a="kopieren" style="width:100%;margin-top:12px">Liste kopieren</button>`;
 }
 async function einkaufAktion(a,v){
@@ -106,6 +133,7 @@ async function einkaufAktion(a,v){
   }
   if(a==='frost'){const[k,id]=v.split('|'),frost={...S.einkauf.frost};frost[k]===id?delete frost[k]:frost[k]=id;S.einkauf={...S.einkauf,frost};speichereEinkauf();return zeichne()}
   if(a==='joghurt'){const{von,stand,tage}=einkaufDaten();S.einkauf={...S.einkauf,[von]:{...stand,joghurt:Math.min(30,Math.max(1,joghurtZahl(stand,tage)+ +v))}};speichereEinkauf();return zeichne()}
+  if(a==='vorrat'){const{von,stand}=einkaufDaten();S.einkauf={...S.einkauf,[von]:{...stand,vorrat:um(stand.vorrat||[],v),weg:stand.weg.filter(k=>k!==v)}};speichereEinkauf();return zeichne()}
   const{von,stand}=einkaufDaten(),feld=a==='obst'?'obst':'weg';
   S.einkauf={...S.einkauf,[von]:{...stand,[feld]:um(stand[feld],v)}};
   speichereEinkauf();zeichne();

@@ -290,12 +290,13 @@ document.addEventListener('click',async ev=>{
   const a=b.dataset.a,v=b.dataset.v;
   if(a!=='loesche')S.loeschen=false;
   if(a!=='plan')S.mischen=false;
+  if(a==='tab')S.lieferAuf=false;
   if(['tab','oeffne','aussuchen','nicht','arbeit'].includes(a))S.wahlTag=null;
   if(a==='tab'){S.tab=v;S.offen=null;S.waehle=null;if(!S.busy)S.meldung='';scrollTo(0,0)}
   else if(a==='filter')S.filter=v;
   else if(a==='oeffne'){S.von={tab:S.tab,y:scrollY};if(S.tab!=='rezepte'||!S.folge.includes(v))S.folge=[...S.rezepte].sort((a,b)=>a.titel.localeCompare(b.titel,'de')).map(r=>r.id);S.tab='rezepte';S.offen=v;S.meldung='';zeichne();return scrollTo(0,0)}
   else if(a==='zurueck'){const h=S.von||{tab:'rezepte',y:0};S.tab=h.tab;S.offen=null;S.meldung='';zeichne();return scrollTo(0,h.y)}
-  else if(['wocheNr','joghurt','obst','habich','kopieren','frost'].includes(a))return einkaufAktion(a,v);
+  else if(['wocheNr','lieferauf','liefer','joghurt','obst','habich','kopieren','frost'].includes(a))return einkaufAktion(a,v);
   else if(a==='abc'){S.buchstabe=v;$('#liste').innerHTML=liste();return rolle()}
   else if(a==='aussuchen'){S.waehle=v;S.planY=scrollY;S.tab='rezepte';S.offen=null;scrollTo(0,0)}
   else if(a==='abbrechen'){S.waehle=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}

@@ -1,5 +1,5 @@
 'use strict';
-// Einkaufsliste für Samstag bis Freitag aus dem Essensplan, plus täglicher Joghurt mit Saisonobst.
+// Einkaufsliste von einer Lieferung bis zur nächsten (sonst Samstag bis Freitag) aus dem Essensplan, plus täglicher Joghurt mit Saisonobst.
 const LAGER=['Äpfel','Birnen'];
 const WINTER=['Orangen','Mandarinen','Clementinen','Kiwi','Grapefruit','Granatapfel','Kaki'];
 // Je Monat: [regional (auch Lagerware), sonst gerade Saison (Import)]
@@ -12,10 +12,21 @@ const SAISON=[
   [['Äpfel','Birnen','Pflaumen','Trauben','Brombeeren'],['Feigen']],[['Äpfel','Birnen','Quitten','Trauben'],['Feigen','Kaki']],
   [['Äpfel','Birnen','Quitten'],['Mandarinen','Clementinen','Kaki','Granatapfel','Kiwi']],[LAGER,WINTER]];
 
-function einkaufWoche(){
-  const d=new Date();d.setHours(12,0,0,0);
-  d.setDate(d.getDate()+((5-d.getDay()+7)%7+1)+(S.wocheNr||0)*7); // nächster Samstag nach heute
-  return Array.from({length:7},(_,i)=>{const x=new Date(d);x.setDate(d.getDate()+i);return iso(x)});
+/* Geliefert wird freitags. S.einkauf.liefer verschiebt einzelne Wochen: {normaler Freitag: tatsächlicher Tag}, von Montag bis Sonntag derselben Woche. */
+const plusTage=(k,n)=>{const d=new Date(k+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
+const freitagAb=k=>plusTage(k,(5-new Date(k+'T12:00').getDay()+7)%7);
+const lieferung=f=>S.einkauf?.liefer?.[f]||f;
+/* Der Freitag, zu dem die gezeigte Liste gehört: die nächste Lieferung ab heute. */
+function einkaufFreitag(){
+  const h=iso(new Date());let f=freitagAb(plusTage(h,-2));
+  while(lieferung(f)<h)f=plusTage(f,7);
+  return plusTage(f,(S.wocheNr||0)*7);
+}
+/* Alle Tage nach einer Lieferung bis einschließlich der nächsten. */
+function einkaufWoche(f=einkaufFreitag()){
+  const l=[],bis=lieferung(plusTage(f,7));
+  for(let k=plusTage(lieferung(f),1);k<=bis;k=plusTage(k,1))l.push(k);
+  return l;
 }
 const EINHEIT='kg|g|ml|l|EL|TL|Prisen?|Dosen?|Bund|Zehen?|Scheiben?|Stängel|Stiele?|Päckchen|Packung(?:en)?|Handvoll|Becher|Glas';
 const ZEILE=new RegExp(`^(\\d+(?:[.,]\\d+)?|[½¼¾])?\\s*(?:(${EINHEIT})(?=\\s))?\\s*(.+)$`);
@@ -32,31 +43,49 @@ function zutatenListe(gerichte){
   return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name,'de'));
 }
 const postenText=e=>[e.menge===null?'':String(Math.round(e.menge*100)/100).replace('.',','),e.einheit,e.name].filter(Boolean).join(' ');
-function einkaufDaten(){
-  const tage=einkaufWoche(),von=tage[0];
+function einkaufDaten(f=einkaufFreitag()){
+  const tage=einkaufWoche(f),von=plusTage(f,1); // von ist nur der Schlüssel der Woche und bleibt beim Verschieben gleich
   const koch=simuliere(S.plan.eintraege).filter(x=>x.art==='koch'&&tage.includes(x.k));
   const stand=S.einkauf?.[von]||{weg:[],obst:[]};
   return{tage,von,koch,stand,posten:zutatenListe(koch.map(x=>x.r))};
 }
-/* Joghurt steht jede Woche wieder mit 7 Portionen drin; Anzahl und Haken gelten nur für die jeweilige Woche. */
-const joghurtZahl=stand=>stand.joghurt??7;
-function joghurtText(stand){const n=joghurtZahl(stand),g=S.einkauf?.gramm;return g?`Joghurt 0,1 %: ${n*g} g (${n} × ${g} g)`:`Joghurt 0,1 %: ${n} ${n===1?'Portion':'Portionen'}`}
+/* Joghurt steht jede Woche wieder drin, eine Portion pro Tag; Anzahl und Haken gelten nur für die jeweilige Woche. */
+const joghurtZahl=(stand,tage)=>stand.joghurt??tage.length;
+function joghurtText(stand,tage){const n=joghurtZahl(stand,tage),g=S.einkauf?.gramm;return g?`Joghurt 0,1 %: ${n*g} g (${n} × ${g} g)`:`Joghurt 0,1 %: ${n} ${n===1?'Portion':'Portionen'}`}
 function einkaufText(){
-  const{stand,posten}=einkaufDaten();
-  return [...posten.filter(p=>!stand.weg.includes(p.k)).map(postenText),...(stand.weg.includes('joghurt')?[]:[joghurtText(stand)]),...stand.obst.filter(o=>!stand.weg.includes('obst|'+o))].join('\n');
+  const{stand,posten,tage}=einkaufDaten();
+  return [...posten.filter(p=>!stand.weg.includes(p.k)).map(postenText),...(stand.weg.includes('joghurt')?[]:[joghurtText(stand,tage)]),...stand.obst.filter(o=>!stand.weg.includes('obst|'+o))].join('\n');
+}
+function lieferKarte(){
+  const f=einkaufFreitag(),l=lieferung(f),h=iso(new Date()),lang=k=>new Date(k+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+  return `<div class="liste"><button data-a="lieferauf" aria-expanded="${!!S.lieferAuf}"><span class="mitte"><b>Lieferung am ${lang(l)}</b><small class="${l===f?'neben':'warn'}">${l===f?'Dein fester Tag':'Nur diese Woche, sonst freitags'}</small></span><em>Ändern</em></button>
+  ${S.lieferAuf?`<div style="display:block"><div class="tage">${WT.map((n,i)=>{const k=plusTage(f,i-4);return `<button data-a="liefer" data-v="${k}" class="liefertag ${k===l?'an':''}" aria-pressed="${k===l}" aria-label="${lang(k)}" ${k<h?'disabled':''}>${n}<b>${+k.slice(8)}</b></button>`}).join('')}</div><div class="neben" style="margin-top:8px">Gilt nur für diese eine Lieferung. Die Liste rechnet sich neu, auch die der Woche davor.</div></div>`:''}</div>`;
+}
+/* Neuer Liefertag: Joghurt wieder einer pro Tag. Haken fallen weg, wo sich die Menge geändert hat. */
+function setzeLieferung(tag){
+  const f=einkaufFreitag(),wochen=[plusTage(f,-7),f];
+  const mengen=()=>wochen.map(w=>{const d=einkaufDaten(w);return Object.fromEntries([['joghurt',String(joghurtZahl(d.stand,d.tage))],...d.posten.map(p=>[p.k,postenText(p)])])});
+  const vorher=mengen(),liefer={...S.einkauf?.liefer};
+  tag===f?delete liefer[f]:liefer[f]=tag;
+  S.einkauf={...S.einkauf,liefer};
+  for(const w of wochen){const v=plusTage(w,1),st=S.einkauf[v];if(st){const{joghurt,...rest}=st;S.einkauf[v]=rest}}
+  const nachher=mengen();
+  wochen.forEach((w,i)=>{const v=plusTage(w,1),st=S.einkauf[v];if(st)S.einkauf[v]={...st,weg:st.weg.filter(k=>k.startsWith('obst|')||vorher[i][k]===nachher[i][k])}});
+  S.lieferAuf=false;speichereEinkauf();
 }
 function vEinkauf(){
   if(!bereit())return '';
   const{tage,koch,stand,posten}=einkaufDaten();
   const fehlt=koch.filter(x=>!String(x.r.zutaten||'').trim());
-  const monate=[...new Set([tage[0],tage[6]].map(k=>+k.slice(5,7)-1))];
+  const monate=[...new Set([tage[0],tage[tage.length-1]].map(k=>+k.slice(5,7)-1))];
   const obst=i=>[...new Set(monate.flatMap(m=>SAISON[m][i]))];
   const knoepfe=l=>`<div class="chips">${l.map(o=>`<button data-a="obst" data-v="${o}" class="${stand.obst.includes(o)?'an':''}" aria-pressed="${stand.obst.includes(o)}">${o}</button>`).join('')}</div>`;
-  const zahl=joghurtZahl(stand),alle=['joghurt',...stand.obst.map(o=>'obst|'+o),...posten.map(p=>p.k)];
+  const zahl=joghurtZahl(stand,tage),alle=['joghurt',...stand.obst.map(o=>'obst|'+o),...posten.map(p=>p.k)];
   const haken=(k,titel,sub)=>{const da=stand.weg.includes(k);return `<button data-a="habich" data-v="${esc(k)}" aria-pressed="${da}" class="${da?'da':''}"><span class="kreis">${ic('haken')}</span><span class="mitte"><b>${titel}</b><small class="neben">${sub}</small></span></button>`};
   const regional=obst(0),sonst=obst(1).filter(o=>!regional.includes(o));
   return `<div class="reihe">${['Nächste Woche','Übernächste'].map((t,i)=>`<button data-a="wocheNr" data-v="${i}" class="${(S.wocheNr||0)===i?'an':''}">${t}</button>`).join('')}</div>
-  <p class="neben">${tagName(tage[0])} bis ${tagName(tage[6])} · Bestellen am Freitag davor</p>
+  ${lieferKarte()}
+  <p class="neben">Einkauf für ${tagName(tage[0])} bis ${tagName(tage[tage.length-1])} · ${tage.length} Tage</p>
   <h2>Gekocht wird</h2>${koch.length?`<div class="liste">${koch.map(x=>`<div><span class="datum">${WT[wtag(x.d)]}<b>${x.d.getDate()}</b></span><span class="mitte"><b>${esc(x.r.titel)}</b><small class="neben">${x.r.portionen?'Mengen für '+esc(x.r.portionen)+' Portionen':'Portionen unbekannt'}</small>${frischeHinweis(x.r,new Date(x.k+'T12:00'))}</span></div>`).join('')}</div>`:'<div class="neben">Noch nichts geplant.</div>'}
   ${fehlt.length?`<p class="warn">Zutaten fehlen bei: ${fehlt.map(x=>esc(x.r.titel)).join(', ')}</p>`:''}
   <div class="karte"><b>Obst zum Joghurt</b><div class="neben">Aus der Region oder vom Lager</div>${knoepfe(regional)}<div class="neben" style="margin-top:8px">Importiert, gerade Saison</div>${knoepfe(sonst)}
@@ -68,24 +97,27 @@ function vEinkauf(){
   <button class="haupt" data-a="kopieren" style="width:100%;margin-top:12px">Liste kopieren</button>`;
 }
 async function einkaufAktion(a,v){
-  if(a==='wocheNr'){S.wocheNr=+v;S.meldung='';return zeichne()}
+  if(a==='lieferauf'){S.lieferAuf=!S.lieferAuf;return zeichne()}
+  if(a==='liefer'){setzeLieferung(v);return zeichne()}
+  if(a==='wocheNr'){S.lieferAuf=false;S.wocheNr=+v;S.meldung='';return zeichne()}
   if(a==='kopieren'){
     try{await navigator.clipboard.writeText(einkaufText());S.meldung='Liste kopiert.'}catch(e){S.meldung='Kopieren hat nicht geklappt.'}
     zeichne();return scrollTo(0,0);
   }
   if(a==='frost'){const[k,id]=v.split('|'),frost={...S.einkauf.frost};frost[k]===id?delete frost[k]:frost[k]=id;S.einkauf={...S.einkauf,frost};speichereEinkauf();return zeichne()}
-  if(a==='joghurt'){const{von,stand}=einkaufDaten();S.einkauf={...S.einkauf,[von]:{...stand,joghurt:Math.min(30,Math.max(1,joghurtZahl(stand)+ +v))}};speichereEinkauf();return zeichne()}
+  if(a==='joghurt'){const{von,stand,tage}=einkaufDaten();S.einkauf={...S.einkauf,[von]:{...stand,joghurt:Math.min(30,Math.max(1,joghurtZahl(stand,tage)+ +v))}};speichereEinkauf();return zeichne()}
   const{von,stand}=einkaufDaten(),feld=a==='obst'?'obst':'weg';
   S.einkauf={...S.einkauf,[von]:{...stand,[feld]:um(stand[feld],v)}};
   speichereEinkauf();zeichne();
 }
 function speichereEinkauf(){
   const alt=iso(new Date(Date.now()-21*864e5));
-  for(const k in S.einkauf)if(k!=='gramm'&&k!=='frost'&&k<alt)delete S.einkauf[k];
+  for(const k in S.einkauf)if(k!=='gramm'&&k!=='frost'&&k!=='liefer'&&k<alt)delete S.einkauf[k];
+  for(const k in S.einkauf.liefer)if(k<alt)delete S.einkauf.liefer[k];
   merkeOp({teil:'einkauf',wert:S.einkauf});
 }
 
-/* Haltbarkeit: Tage nach der Lieferung am Freitag (Samstag = 1). Richtwerte. Fisch ist immer Tiefkühlware. */
+/* Haltbarkeit: Tage nach der letzten Lieferung davor (bei Freitag: Samstag = 1). Richtwerte. Fisch ist immer Tiefkühlware. */
 const FRISCHE=[
   [3,'Hackfleisch',/hackfleisch|schweinhack|rinderhack|gehacktes|tatar/i],
   [3,'Frisches Fleisch',/hähnchen|hühnchen|hühnerbr[uü]|entrecôte|puten|entenbrust|rinder|rumpsteak|schwein|kalbs|lamm|schnitzel/i],
@@ -101,7 +133,11 @@ function frische(r){
   }
   return knapp&&{tage:knapp[0],was:knapp[1]};
 }
-const nachLieferung=d=>(d.getDay()+2)%7||7;
+const nachLieferung=d=>{
+  const k=iso(d);let f=freitagAb(plusTage(k,-2));
+  while(lieferung(f)>=k)f=plusTage(f,-7);
+  return Math.round((new Date(k+'T12:00')-new Date(lieferung(f)+'T12:00'))/864e5);
+};
 const zuSpaet=(r,d)=>{const f=frische(r);return f&&nachLieferung(d)>f.tage?f:null};
 function frischeHinweis(r,d){
   const f=zuSpaet(r,d);if(!f)return '';

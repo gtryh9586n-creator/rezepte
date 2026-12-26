@@ -93,13 +93,15 @@ const kannKochen=d=>!istWeg(d)&&!istRad(d)&&S.basis.kochtage.includes(wtag(d));
 const rz=id=>S.rezepte.find(r=>r.id===id);
 /* Rechnet Reste fort. Nach mehr als 4 Kalendertagen wird nichts mehr als Rest eingeplant. */
 function simuliere(eintraege){
-  let rest=null;
+  let reste=[];
   return datumsliste().map((d,i)=>{
     const k=iso(d),x={d,k,art:'offen'},e=rz(eintraege[k]);
-    if(rest&&i-rest.start>4)rest=null;
+    const alt=reste.filter(a=>i-a.start>4);if(alt.length)x.verfallen=alt.map(a=>a.r.titel);
+    reste=reste.filter(a=>i-a.start<=4);
     if(istWeg(d)){x.art='weg';x.text=S.tage.weg[k]}
-    else if(e&&!istRad(d)){x.art='koch';x.r=e;x.n=e.reichtTage||1;rest=x.n>1?{r:e,i:1,n:x.n,start:i}:null}
-    else if(rest){rest.i++;x.art='rest';x.r=rest.r;x.i=rest.i;x.n=rest.n;if(rest.i>=rest.n)rest=null}
+    else if(e&&!istRad(d)){x.art='koch';x.r=e;x.n=e.reichtTage||1;if(x.n>1)reste.push({r:e,i:1,n:x.n,start:i})}
+    else if(S.tage.arbeit?.[k]){x.art='arbeit';x.wartet=reste.map(a=>a.r.titel)}
+    else if(reste.length){const a=reste[0];a.i++;x.art='rest';x.r=a.r;x.i=a.i;x.n=a.n;if(a.i>=a.n)reste.shift()}
     x.rad=istRad(d);return x});
 }
 function erstellePlan(){
@@ -171,9 +173,11 @@ function vPlan(){
     if(x.art==='weg')h=`<b>Außer Haus</b><div class="neben">${esc(x.text)}</div>`;
     else if(x.art==='koch')h=`<b>Kochen: ${esc(x.r.titel)}</b><div class="neben">reicht ${x.n} ${x.n>1?'Tage':'Tag'}${S.plan.fest?.[x.k]?' · fest aus deinem Kalender':''}</div>`;
     else if(x.art==='rest')h=`<b>${esc(x.r.titel)}</b><div class="neben">Vorgekocht, Tag ${x.i} von ${x.n}</div>`;
+    else if(x.art==='arbeit')h=`<b>Essen auf der Arbeit</b>${x.wartet.length?`<div class="neben">Rest wartet: ${esc(x.wartet.join(', '))}</div>`:''}`;
     else h=`<b class="warn">Noch nichts da</b><div class="neben">${x.rad?'Radtag: vorher etwas vorkochen oder Vorrat nutzen.':'Kein Kochtag und keine Reste.'}</div>`;
     const w=S.wahlTag===x.k;
-    return `<div class="karte tag ${x.art}"><div class="neben">${fmt(x.d)}${x.rad?' · Radtag':''}</div>${h}
+    return `<div class="karte tag ${x.art}"><div class="neben">${fmt(x.d)}${x.rad?' · Radtag':''}</div>${h}${x.verfallen?`<div class="neben warn">Nicht mehr eingeplant, älter als 4 Tage: ${esc(x.verfallen.join(', '))}</div>`:''}
+    ${x.art==='rest'||x.art==='offen'?`<button data-a="arbeit" data-v="${x.k}" style="width:100%;margin-top:8px">${x.art==='rest'?'Esse auf der Arbeit, Rest verschieben':'Esse auf der Arbeit'}</button>`:x.art==='arbeit'?`<button data-a="arbeit" data-v="${x.k}" style="width:100%;margin-top:8px">Doch zu Hause essen</button>`:''}
     <div class="reihe" style="margin-top:8px">${x.r?`<button data-a="oeffne" data-v="${esc(x.r.id)}">Rezept</button>`:''}<button data-a="wahl" data-v="${x.k}" aria-expanded="${w}">Ändern</button></div>
     ${w?`<label for="rzw">Hier kochen</label><select id="rzw" data-tag="${x.k}" ${x.rad||x.art==='weg'?'disabled':''}><option value="">– nicht kochen –</option>${S.rezepte.map(r=>`<option value="${esc(r.id)}" ${S.plan.eintraege[x.k]===r.id?'selected':''}>${esc(r.titel)} (${r.reichtTage} T.)</option>`).join('')}</select>
     <div class="reihe" style="margin-top:8px"><button data-a="rad" data-v="${x.k}" class="${x.rad?'an':''}">${ic('rad')}Radtag</button><button data-a="weg" data-v="${x.k}" class="${x.art==='weg'?'an':''}">Außer Haus</button></div>`:''}</div>`}).join('')}`;
@@ -240,6 +244,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='wahl')S.wahlTag=S.wahlTag===v?null:v;
   else if(a==='rad'){const d=new Date(v+'T12:00');S.tage.rad[v]=!istRad(d);speichereTage()}
   else if(a==='weg'){v in S.tage.weg?delete S.tage.weg[v]:S.tage.weg[v]='Unterwegs';speichereTage()}
+  else if(a==='arbeit'){const m=S.tage.arbeit||(S.tage.arbeit={});m[v]?delete m[v]:m[v]=true;speichereTage()}
   else if(a==='koch'){S.basis.kochtage=um(S.basis.kochtage,+v);speichereBasis()}
   else if(a==='radwt'){S.basis.radtage=um(S.basis.radtage,+v);speichereBasis()}
   else if(a==='wochen'){S.basis.wochen=+v;speichereBasis()}

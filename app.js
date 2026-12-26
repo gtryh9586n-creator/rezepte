@@ -4,7 +4,7 @@ const IC={buch:'M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM4 21V5M9 8h7',plan:'M4
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 const WT=['Mo','Di','Mi','Do','Fr','Sa','So'];
 
-const S={tab:'rezepte',filter:'alle',suche:'',offen:null,entwurf:null,rezepte:[],basis:{kochtage:[0,2,6],radtage:[],wochen:2},tage:{weg:{},rad:{}},plan:{eintraege:{}},geladen:false,meldung:'',busy:false,loeschen:false,wahlTag:null};
+const S={tab:'rezepte',filter:'alle',suche:'',offen:null,entwurf:null,rezepte:[],basis:{kochtage:[0,2,6],radtage:[],wochen:2},tage:{weg:{},rad:{}},plan:{eintraege:{}},geladen:false,meldung:'',busy:false,buchstabe:'',waehle:null,von:null,mischen:false,loeschen:false,wahlTag:null};
 
 /* ---------- Daten: privates GitHub-Repository ---------- */
 const API='https://api.github.com/repos/gtryh9586n-creator/rezepte-daten/contents/';
@@ -83,12 +83,13 @@ function zeigeStand(){const el=$('#sync');el.textContent=!token?(lies_('wr-treso
 
 /* ---------- Plan ---------- */
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-const festBis=()=>Object.keys(S.plan.fest||{}).sort().pop()||'';
+/* bis = Ende des aus dem Kalender übernommenen Plans; neu geplant wird erst danach. */
+const festBis=()=>S.plan.bis||'';
 /* Reicht der feste Plan weiter als heute, schließt der Planzeitraum daran an. */
 function datumsliste(){const h=new Date();h.setHours(12,0,0,0);const bis=festBis(),vor=bis>=iso(h)?Math.round((new Date(bis+'T12:00')-h)/864e5)+1:0;return Array.from({length:vor+S.basis.wochen*7},(_,i)=>{const d=new Date(h);d.setDate(h.getDate()+i);return d})}
 const wtag=d=>(d.getDay()+6)%7;
 const istWeg=d=>iso(d) in S.tage.weg;
-const istRad=d=>S.tage.rad[iso(d)]??S.basis.radtage.includes(wtag(d));
+const istRad=d=>S.tage.rad[iso(d)]===true;
 const kannKochen=d=>!istWeg(d)&&!istRad(d)&&S.basis.kochtage.includes(wtag(d));
 const rz=id=>S.rezepte.find(r=>r.id===id);
 /* Rechnet Reste fort. Nach mehr als 4 Kalendertagen wird nichts mehr als Rest eingeplant. */
@@ -121,30 +122,44 @@ function erstellePlan(){
     const w=kand.find(c=>(z-=c.g)<=0)||kand[0];
     if(w){eintraege[iso(d)]=w.r.id;genutzt[w.r.id]=i;if(!w.r.sterne)neu++}
   });
-  S.plan={eintraege,fest};speicherePlan();zeichne();
+  S.plan={eintraege,fest,bis:S.plan.bis};speicherePlan();zeichne();
 }
 
 /* ---------- Ansichten ---------- */
 const sterne=n=>n?`<span class="sterne" aria-label="${n} von 5 Sternen">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`:'<span class="neben">Noch nicht gekocht</span>';
 const bild=()=>'';
+const FILTER={alle:['Alle',()=>1],haupt:['Hauptgerichte',r=>r.imPlan!==false],top:['Lieblinge',r=>r.sterne>=4],ok:['Bis 3 Sterne',r=>r.sterne>0&&r.sterne<4],neu:['Nie gekocht',r=>!r.sterne]};
+const norm=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const anfang=r=>{const c=norm(r.titel).replace(/[^a-z0-9]/g,'').charAt(0);return /[a-z]/.test(c)?c.toUpperCase():'#'};
 function vRezepte(){
   if(S.offen&&rz(S.offen))return vDetail(rz(S.offen));
-  const F={alle:['Alle',()=>1],top:['Lieblinge',r=>r.sterne>=4],ok:['Bis 3 Sterne',r=>r.sterne>0&&r.sterne<4],neu:['Nie gekocht',r=>!r.sterne]};
-  return `<input id="suche" type="search" placeholder="Titel oder Zutat suchen" aria-label="Suchen" value="${esc(S.suche)}">
-  <div class="chips">${Object.entries(F).map(([k,v])=>`<button data-a="filter" data-v="${k}" class="${S.filter===k?'an':''}">${v[0]}</button>`).join('')}</div>
-  <div id="liste">${liste(F[S.filter][1])}</div>`;
+  return `${S.waehle?`<div class="karte" style="border:1px solid var(--akzent);margin:0 0 12px"><b>Aussuchen für ${tagName(S.waehle)}</b><p style="margin:8px 0 0"><button data-a="abbrechen">Abbrechen</button></p></div>`:''}
+  <input id="suche" type="search" placeholder="Titel oder Zutat suchen" aria-label="Suchen" value="${esc(S.suche)}">
+  <div class="chips">${Object.entries(FILTER).map(([k,v])=>`<button data-a="filter" data-v="${k}" class="${S.filter===k?'an':''}">${v[0]}</button>`).join('')}</div>
+  <div id="liste">${liste()}</div>`;
 }
-function liste(f){
+function liste(){
   if(!bereit())return '';
   if(!S.rezepte.length)return `<div class="karte"><b>Noch keine Rezepte</b><div class="neben">Schick mir Fotos oder PDFs im Chat, oder lege eins von Hand an.</div><p><button class="haupt" data-a="tab" data-v="neu">${ic('plus')}Erstes Rezept</button></p></div>`;
-  const q=S.suche.toLowerCase();
-  const l=S.rezepte.filter(r=>f(r)&&(r.titel+' '+r.zutaten).toLowerCase().includes(q)).sort((a,b)=>(b.sterne||0)-(a.sterne||0)||a.titel.localeCompare(b.titel,'de'));
-  return (l.length>60?`<p class="neben">${l.length} Rezepte, hier die ersten 60. Nutze die Suche.</p>`:'')+l.slice(0,60).map(r=>`<button class="rz" data-a="oeffne" data-v="${esc(r.id)}">${bild(r)}<span><b>${esc(r.titel)}</b>${sterne(r.sterne)}<span class="neben" style="display:block">reicht ${r.reichtTage} ${r.reichtTage>1?'Tage':'Tag'}${r.dauer?' · '+esc(r.dauer)+' Min.':''}</span></span></button>`).join('')||'<p class="neben">Nichts gefunden.</p>';
+  const q=norm(S.suche);
+  const alle=S.rezepte.filter(r=>FILTER[S.filter][1](r)&&norm(r.titel+' '+r.zutaten).includes(q)).sort((a,b)=>a.titel.localeCompare(b.titel,'de'));
+  const buchstaben=[...new Set(alle.map(anfang))].sort();
+  const wahl=buchstaben.includes(S.buchstabe)?S.buchstabe:'';
+  const l=wahl?alle.filter(r=>anfang(r)===wahl):alle;
+  let vor='';
+  return `<div class="abc" role="group" aria-label="Nach Buchstabe">${['',...buchstaben].map(b=>`<button data-a="abc" data-v="${b}" class="${wahl===b?'an':''}">${b||'A–Z'}</button>`).join('')}</div>
+  <p class="neben">${l.length} ${l.length===1?'Rezept':'Rezepte'}</p>`+(l.map(r=>{const b=anfang(r),kopf=b!==vor?`<h2>${b}</h2>`:'';vor=b;
+    return kopf+`<button class="rz" data-a="oeffne" data-v="${esc(r.id)}"><span><b>${esc(r.titel)}</b>${sterne(r.sterne)}<span class="neben" style="display:block">reicht ${r.reichtTage} ${r.reichtTage>1?'Tage':'Tag'}${r.dauer?' · '+esc(r.dauer)+' Min.':''}</span></span></button>`}).join('')||'<p class="neben">Nichts gefunden.</p>');
 }
 const wahlSterne=n=>`<div class="wahl" role="group" aria-label="Bewertung">${[1,2,3,4,5].map(i=>`<button data-a="stern" data-v="${i}" class="${i<=n?'voll':''}" aria-label="${i} Sterne">★</button>`).join('')}</div><div class="neben">${n?'Erneut auf denselben Stern tippen entfernt die Bewertung.':'Noch nie gekocht – keine Bewertung.'}</div>`;
 const zeilen=t=>String(t||'').split('\n').map(s=>s.trim()).filter(Boolean).map(s=>`<li>${esc(s)}</li>`).join('');
-function vDetail(r){return `<button data-a="zurueck">‹ Alle Rezepte</button>
-  <div class="karte"><h2 style="margin-top:8px;font-size:22px">${esc(r.titel)}</h2><div class="neben">${[r.portionen&&esc(r.portionen)+' Portionen',r.dauer&&esc(r.dauer)+' Min.',`reicht ${r.reichtTage} Tage`.replace('1 Tage','1 Tag')].filter(Boolean).join(' · ')}</div><h2>Deine Bewertung</h2>${wahlSterne(r.sterne)}<p><button data-a="implan" class="${r.imPlan!==false?'an':''}" aria-pressed="${r.imPlan!==false}">${r.imPlan!==false?'✓ Kommt in den Essensplan':'Nicht im Essensplan'}</button></p></div>
+function planWahl(r){
+  if(S.waehle)return `<button class="haupt" data-a="nimm" style="width:100%;margin-top:12px">Am ${tagName(S.waehle)} kochen</button>`;
+  return `<label for="intag">In den Essensplan</label><select id="intag"><option value="">Tag wählen …</option>${datumsliste().filter(d=>!istWeg(d)&&!istRad(d)).slice(0,42).map(d=>{const k=iso(d),da=rz(S.plan.eintraege[k]);return `<option value="${k}">${fmt(d)}${da?' · ersetzt '+esc(da.titel):''}</option>`}).join('')}</select>`;
+}
+function setze(k,id){S.plan.eintraege[k]=id;(S.plan.fest||(S.plan.fest={}))[k]='ich';speicherePlan()}
+function vDetail(r){return `<button data-a="zurueck">‹ Zurück</button>
+  <div class="karte"><h2 style="margin-top:8px;font-size:22px">${esc(r.titel)}</h2><div class="neben">${[r.portionen&&esc(r.portionen)+' Portionen',r.dauer&&esc(r.dauer)+' Min.',`reicht ${r.reichtTage} Tage`.replace('1 Tage','1 Tag')].filter(Boolean).join(' · ')}</div>${planWahl(r)}<h2>Deine Bewertung</h2>${wahlSterne(r.sterne)}<p><button data-a="implan" class="${r.imPlan!==false?'an':''}" aria-pressed="${r.imPlan!==false}">${r.imPlan!==false?'✓ Kommt in den Essensplan':'Nicht im Essensplan'}</button></p></div>
   <div class="karte"><b>Zutaten</b><ul>${zeilen(r.zutaten)}</ul></div>
   <div class="karte"><b>Zubereitung</b><ol>${zeilen(r.schritte)}</ol></div>
   ${r.notiz?`<div class="karte"><b>Notiz</b><div>${esc(r.notiz)}</div></div>`:''}
@@ -163,23 +178,24 @@ function vNeu(){
   <p><button class="haupt" data-a="hand" style="width:100%">${ic('stift')}Von Hand anlegen</button></p>`;
 }
 const fmt=d=>d.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'});
+const tagName=k=>fmt(new Date(k+'T12:00'));
 function vPlan(){
   if(!bereit())return '';
   const t=simuliere(S.plan.eintraege),hat=t.some(x=>x.art==='koch');
-  return `<button class="haupt" data-a="plan" style="width:100%" ${S.rezepte.length?'':'disabled'}>${hat?'Plan neu mischen':'Essensplan erstellen'}</button>
-  <p class="neben">${S.rezepte.length?'Lieblinge kommen öfter dran. Tippe an einem Tag auf „Ändern“, um Rezept, Rad oder außer Haus festzulegen.':'Lege zuerst ein paar Rezepte an.'}</p>
+  return `<button class="haupt" data-a="plan" style="width:100%" ${S.rezepte.length?'':'disabled'}>${S.mischen?'Vorschläge wirklich neu mischen?':hat?'Plan neu mischen':'Essensplan erstellen'}</button>
+  <p class="neben">${S.rezepte.length?'Lieblinge kommen öfter dran. Selbst gewählte Gerichte bleiben beim Mischen stehen.'+(festBis()>=iso(new Date())?' Neue Vorschläge gibt es erst nach dem '+tagName(festBis())+'.':''):'Lege zuerst ein paar Rezepte an.'}</p>
   ${t.map(x=>{
     let h;
     if(x.art==='weg')h=`<b>Außer Haus</b><div class="neben">${esc(x.text)}</div>`;
-    else if(x.art==='koch')h=`<b>Kochen: ${esc(x.r.titel)}</b><div class="neben">reicht ${x.n} ${x.n>1?'Tage':'Tag'}${S.plan.fest?.[x.k]?' · fest aus deinem Kalender':''}</div>`;
+    else if(x.art==='koch')h=`<b>Kochen: ${esc(x.r.titel)}</b><div class="neben">reicht ${x.n} ${x.n>1?'Tage':'Tag'}${S.plan.fest?.[x.k]?(S.plan.fest[x.k]==='ich'?' · von dir gewählt':' · aus deinem Kalender'):''}</div>`;
     else if(x.art==='rest')h=`<b>${esc(x.r.titel)}</b><div class="neben">Vorgekocht, Tag ${x.i} von ${x.n}</div>`;
     else if(x.art==='arbeit')h=`<b>Essen auf der Arbeit</b>${x.wartet.length?`<div class="neben">Rest wartet: ${esc(x.wartet.join(', '))}</div>`:''}`;
     else h=`<b class="warn">Noch nichts da</b><div class="neben">${x.rad?'Radtag: vorher etwas vorkochen oder Vorrat nutzen.':'Kein Kochtag und keine Reste.'}</div>`;
     const w=S.wahlTag===x.k;
-    return `<div class="karte tag ${x.art}"><div class="neben">${fmt(x.d)}${x.rad?' · Radtag':''}</div>${h}${x.verfallen?`<div class="neben warn">Nicht mehr eingeplant, älter als 4 Tage: ${esc(x.verfallen.join(', '))}</div>`:''}
+    return `<div class="karte tag ${x.art}"><div class="neben">${x.k===iso(new Date())?'Heute · ':''}${fmt(x.d)}${x.rad?' · Radtag':''}</div>${h}${x.verfallen?`<div class="neben warn">Nicht mehr eingeplant, älter als 4 Tage: ${esc(x.verfallen.join(', '))}</div>`:''}
     ${x.art==='rest'||x.art==='offen'?`<button data-a="arbeit" data-v="${x.k}" style="width:100%;margin-top:8px">${x.art==='rest'?'Esse auf der Arbeit, Rest verschieben':'Esse auf der Arbeit'}</button>`:x.art==='arbeit'?`<button data-a="arbeit" data-v="${x.k}" style="width:100%;margin-top:8px">Doch zu Hause essen</button>`:''}
     <div class="reihe" style="margin-top:8px">${x.r?`<button data-a="oeffne" data-v="${esc(x.r.id)}">Rezept</button>`:''}<button data-a="wahl" data-v="${x.k}" aria-expanded="${w}">Ändern</button></div>
-    ${w?`<label for="rzw">Hier kochen</label><select id="rzw" data-tag="${x.k}" ${x.rad||x.art==='weg'?'disabled':''}><option value="">– nicht kochen –</option>${S.rezepte.map(r=>`<option value="${esc(r.id)}" ${S.plan.eintraege[x.k]===r.id?'selected':''}>${esc(r.titel)} (${r.reichtTage} T.)</option>`).join('')}</select>
+    ${w?`${x.art==='weg'||x.rad?'':`<div class="reihe" style="margin-top:8px"><button class="haupt" data-a="aussuchen" data-v="${x.k}">Rezept aussuchen</button>${x.art==='koch'?`<button data-a="nicht" data-v="${x.k}">Nicht kochen</button>`:''}</div>`}
     <div class="reihe" style="margin-top:8px"><button data-a="rad" data-v="${x.k}" class="${x.rad?'an':''}">${ic('rad')}Radtag</button><button data-a="weg" data-v="${x.k}" class="${x.art==='weg'?'an':''}">Außer Haus</button></div>`:''}</div>`}).join('')}`;
 }
 function vVerbinden(){
@@ -198,16 +214,16 @@ function vEin(){
   const reihe=(a,l)=>`<div class="tage">${WT.map((n,i)=>`<button data-a="${a}" data-v="${i}" class="${l.includes(i)?'an':''}" aria-pressed="${l.includes(i)}">${n}</button>`).join('')}</div>`;
   const h=iso(new Date()),weg=Object.entries(S.tage.weg).filter(([k])=>k>=h).sort();
   return `<div class="karte"><b>Kochtage</b><div class="neben">An diesen Tagen darf der Plan Kochen vorsehen.</div><p></p>${reihe('koch',S.basis.kochtage)}</div>
-  <div class="karte"><b>Feste Radtage</b><div class="neben">Kein Kochen. Im Winter leer lassen, einzelne Tage änderst du im Plan.</div><p></p>${reihe('radwt',S.basis.radtage)}</div>
-  <div class="karte"><b>Planzeitraum</b><div class="reihe" style="margin-top:8px">${[1,2,3,4].map(n=>`<button data-a="wochen" data-v="${n}" class="${S.basis.wochen===n?'an':''}">${n} Wo.</button>`).join('')}</div></div>
+  <div class="karte"><b>Radtage</b><div class="neben">Kommen aus deinem Kalender. Schreib mir im Chat „Gleich das ab“.</div>${Object.keys(S.tage.rad).filter(k=>k>=h&&S.tage.rad[k]).sort().map(k=>`<div style="margin-top:4px">${tagName(k)}</div>`).join('')||'<div style="margin-top:4px">Zurzeit keine eingetragen.</div>'}</div>
+  <div class="karte"><b>Planzeitraum</b><div class="reihe" style="margin-top:8px">${[1,2,3,4].map(n=>`<button style="padding:0;white-space:nowrap" data-a="wochen" data-v="${n}" class="${S.basis.wochen===n?'an':''}">${n}&nbsp;Wo.</button>`).join('')}</div></div>
   <div class="karte"><b>Außer Haus</b><div class="neben">Diese Tage werden nicht verplant.</div>
-  <div class="reihe"><div><label for="von">Von</label><input type="date" id="von" min="${h}"></div><div><label for="bis">Bis</label><input type="date" id="bis" min="${h}"></div></div>
+  <label for="von">Von</label><input type="date" id="von" min="${h}"><label for="bis">Bis (leer = nur ein Tag)</label><input type="date" id="bis" min="${h}">
   <label for="was">Anlass</label><input id="was" placeholder="z. B. Besuch bei Freunden"><p><button data-a="wegneu">Eintragen</button></p>
   ${weg.map(([k,v])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span>${fmt(new Date(k+'T12:00'))} · ${esc(v)}</span><button data-a="wegx" data-v="${k}" aria-label="Entfernen">✕</button></div>`).join('')}</div>
-  <div class="karte"><b>Verbindung</b><div class="reihe" style="margin-top:8px"><button data-a="neuladen">Neu laden</button><button data-a="sperren">Jetzt sperren</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
+  <div class="karte"><b>Verbindung</b><div style="display:grid;gap:8px;margin-top:8px"><button data-a="neuladen">Neu laden</button><button data-a="sperren">Jetzt sperren</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
 }
 function zeichne(){
-  const T={rezepte:['Rezepte',vRezepte,'buch'],neu:['Neu',vNeu,'plus'],plan:['Essensplan',vPlan,'plan'],ein:['Meine Tage',vEin,'regler']};
+  const T={rezepte:['Rezepte',vRezepte,'buch'],neu:['Neu',vNeu,'plus'],plan:['Essensplan',vPlan,'plan'],ein:['Tage',vEin,'regler']};
   $('#titel').textContent=T[S.tab][0];
   zeigeStand();
   $('#main').innerHTML=(S.meldung?`<div class="status" role="status">${esc(S.meldung)}</div>`:'')+(token?T[S.tab][1]():vVerbinden());
@@ -220,10 +236,16 @@ document.addEventListener('click',async ev=>{
   const b=ev.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,v=b.dataset.v;
   if(a!=='loesche')S.loeschen=false;
-  if(a==='tab'){S.tab=v;S.offen=null;if(!S.busy)S.meldung='';scrollTo(0,0)}
+  if(a!=='plan')S.mischen=false;
+  if(a==='tab'){S.tab=v;S.offen=null;S.waehle=null;if(!S.busy)S.meldung='';scrollTo(0,0)}
   else if(a==='filter')S.filter=v;
-  else if(a==='oeffne'){S.tab='rezepte';S.offen=v;scrollTo(0,0)}
-  else if(a==='zurueck')S.offen=null;
+  else if(a==='oeffne'){S.von={tab:S.tab,y:scrollY};S.tab='rezepte';S.offen=v;S.meldung='';zeichne();return scrollTo(0,0)}
+  else if(a==='zurueck'){const h=S.von||{tab:'rezepte',y:0};S.tab=h.tab;S.offen=null;S.meldung='';zeichne();return scrollTo(0,h.y)}
+  else if(a==='abc'){S.buchstabe=v;$('#liste').innerHTML=liste();return}
+  else if(a==='aussuchen'){S.waehle=v;S.planY=scrollY;S.tab='rezepte';S.offen=null;scrollTo(0,0)}
+  else if(a==='abbrechen'){S.waehle=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}
+  else if(a==='nimm'){setze(S.waehle,S.offen);S.waehle=null;S.offen=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}
+  else if(a==='nicht'){delete S.plan.eintraege[v];delete S.plan.fest?.[v];speicherePlan()}
   else if(a==='stern'){const z=S.tab==='neu'?S.entwurf:rz(S.offen);z.sterne=z.sterne===+v?0:+v;if(S.tab!=='neu')speichereRezept(z)}
   else if(a==='implan'){const z=rz(S.offen);z.imPlan=z.imPlan===false;speichereRezept(z)}
   else if(a==='reicht')S.entwurf.reichtTage=+v;
@@ -237,7 +259,7 @@ document.addEventListener('click',async ev=>{
     S.rezepte=[...S.rezepte.filter(x=>x.id!==r.id),r];speichereRezept(r);S.entwurf=null;S.meldung='';S.tab='rezepte';S.offen=r.id;scrollTo(0,0)
   }
   else if(a==='loesche'){if(!S.loeschen)S.loeschen=true;else{const id=S.offen;S.loeschen=false;S.offen=null;S.rezepte=S.rezepte.filter(r=>r.id!==id);merkeOp({id,wert:null})}}
-  else if(a==='plan')return erstellePlan();
+  else if(a==='plan'){if(!S.mischen&&simuliere(S.plan.eintraege).some(x=>x.art==='koch'&&!S.plan.fest?.[x.k]))S.mischen=true;else{S.mischen=false;return erstellePlan()}}
   else if(a==='neuladen')return lade();
   else if(a==='sperren')sperre();
   else if(a==='trennen'){token='';offen=[];S.geladen=false;S.rezepte=[];S.tab='rezepte';['wr-token','wr-tresor','wr-kopie','wr-offen'].forEach(k=>localStorage.removeItem(k))}
@@ -246,7 +268,6 @@ document.addEventListener('click',async ev=>{
   else if(a==='weg'){v in S.tage.weg?delete S.tage.weg[v]:S.tage.weg[v]='Unterwegs';speichereTage()}
   else if(a==='arbeit'){const m=S.tage.arbeit||(S.tage.arbeit={});m[v]?delete m[v]:m[v]=true;speichereTage()}
   else if(a==='koch'){S.basis.kochtage=um(S.basis.kochtage,+v);speichereBasis()}
-  else if(a==='radwt'){S.basis.radtage=um(S.basis.radtage,+v);speichereBasis()}
   else if(a==='wochen'){S.basis.wochen=+v;speichereBasis()}
   else if(a==='wegneu'){const von=$('#von').value,bis=$('#bis').value||von;if(!von||bis<von){S.meldung='Bitte wähle ein gültiges Datum.';return zeichne()}
     const was=$('#was').value.trim()||'Unterwegs';for(let d=new Date(von+'T12:00'),n=0;iso(d)<=bis&&n<90;d.setDate(d.getDate()+1),n++)S.tage.weg[iso(d)]=was;S.meldung='';speichereTage()}
@@ -256,11 +277,11 @@ document.addEventListener('click',async ev=>{
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.dataset.f&&S.entwurf)S.entwurf[t.dataset.f]=t.value;
-  if(t.id==='suche'){S.suche=t.value;const F={alle:()=>1,top:r=>r.sterne>=4,ok:r=>r.sterne>0&&r.sterne<4,neu:r=>!r.sterne};$('#liste').innerHTML=liste(F[S.filter])}
+  if(t.id==='suche'){S.suche=t.value;S.buchstabe='';$('#liste').innerHTML=liste()}
 });
 document.addEventListener('change',async e=>{
   const t=e.target;
-  if(t.dataset.tag){t.value?S.plan.eintraege[t.dataset.tag]=t.value:(delete S.plan.eintraege[t.dataset.tag],delete S.plan.fest?.[t.dataset.tag]);speicherePlan();return zeichne()}
+  if(t.id==='intag'&&t.value){setze(t.value,S.offen);S.meldung='Eingeplant am '+tagName(t.value)+'.';zeichne();return scrollTo(0,0)}
 });
 
 /* ---------- Start ---------- */

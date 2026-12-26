@@ -21,8 +21,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 input,textarea,select{width:100%;min-height:44px;border:1px solid var(--rahmen);border-radius:10px;background:var(--bg);color:var(--text);font:16px system-ui,-apple-system,sans-serif;padding:10px 12px}
 textarea{resize:vertical;line-height:1.5}
 label{display:block;font-size:13px;color:var(--neben);margin:12px 0 4px}
-.reihe{display:flex;gap:8px;flex-wrap:wrap}.reihe>*{flex:1}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px}.chips button{flex:none;border-radius:22px}
+.reihe{display:flex;gap:8px;flex-wrap:wrap}.reihe>*{flex:1;min-width:0}
+.abc{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px;margin-top:12px}.abc button{padding:0}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%}input[type=date]::-webkit-date-and-time-value{text-align:left}
+select{text-overflow:ellipsis}h1,h2,.karte,.rz span{overflow-wrap:anywhere;min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 2px}.chips button{border-radius:22px}
 .rz{display:flex;gap:12px;width:100%;text-align:left;justify-content:flex-start;border:0;border-radius:16px;padding:12px;margin-top:12px;font-weight:400}
 .rz img{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none}
 .rz b{display:block}

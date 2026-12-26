@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const IC={buch:'M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM4 21V5M9 8h7',plan:'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',plus:'M12 5v14M5 12h14',rad:'M5.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM18.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5.5 16.5L9 9h7l2.5 7.5M9 9l3.5 7.5L16 9M8 6h3',regler:'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',foto:'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',datei:'M6 3h8l4 4v14H6zM14 3v4h4',stift:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3'};
+const IC={korb:'M4 9h16l-2 11H6zM8 9l4-6 4 6M9 13v3M15 13v3',buch:'M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM4 21V5M9 8h7',plan:'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',plus:'M12 5v14M5 12h14',rad:'M5.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM18.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5.5 16.5L9 9h7l2.5 7.5M9 9l3.5 7.5L16 9M8 6h3',regler:'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',foto:'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',datei:'M6 3h8l4 4v14H6zM14 3v4h4',stift:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 const WT=['Mo','Di','Mi','Do','Fr','Sa','So'];
 
@@ -46,7 +46,7 @@ function wende(datei,wert,op){
 const dateiVon=op=>op.teil?'plan.json':'rezepte.json';
 function uebernimmStand(rezepte,plan){
   for(const op of offen)op.teil?plan=wende('plan.json',plan,op):rezepte=wende('rezepte.json',rezepte,op);
-  S.rezepte=rezepte;S.basis=plan.basis;S.tage=plan.tage;S.radApp=plan.radApp||[];S.plan=plan.plan;S.geladen=true;
+  S.rezepte=rezepte;S.basis=plan.basis;S.tage=plan.tage;S.radApp=plan.radApp||[];S.einkauf=plan.einkauf||{};S.plan=plan.plan;S.geladen=true;
   merke('wr-kopie',{rezepte,...plan});
 }
 const fehlertext=e=>e?.status===401?'Der Zugangsschlüssel ist ungültig oder abgelaufen.':e?.status===403||e?.status===404?'Der Schlüssel darf nicht auf rezepte-daten zugreifen.':'Keine Verbindung. Änderungen werden später übertragen.';
@@ -74,7 +74,7 @@ function merkeOp(op){
   const gleich=o=>op.teil?o.teil===op.teil:o.id===op.id&&!o.teil;
   offen=[...offen.filter(o=>sendet||!gleich(o)),JSON.parse(JSON.stringify(op))];
   if(!merke('wr-offen',offen))S.meldung='Der Speicher des Handys ist voll.';
-  merke('wr-kopie',{rezepte:S.rezepte,basis:S.basis,tage:S.tage,plan:S.plan,radApp:S.radApp});
+  merke('wr-kopie',{rezepte:S.rezepte,basis:S.basis,tage:S.tage,plan:S.plan,radApp:S.radApp,einkauf:S.einkauf});
   sende();return true;
 }
 const speichereRezept=r=>merkeOp({id:r.id,wert:r});
@@ -232,7 +232,7 @@ function vEin(){
   <div class="karte"><b>Verbindung</b><div style="display:grid;gap:8px;margin-top:8px"><button data-a="neuladen">Neu laden</button>${GESICHT.moeglich()?`<button data-a="gesichtein">${gesicht()?'Face ID neu einrichten':'Face ID einrichten'}</button>`:''}<button data-a="sperren">Jetzt sperren</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
 }
 function zeichne(){
-  const T={rezepte:['Rezepte',vRezepte,'buch'],neu:['Neu',vNeu,'plus'],plan:['Essensplan',vPlan,'plan'],ein:['Tage',vEin,'regler']};
+  const T={rezepte:['Rezepte',vRezepte,'buch'],neu:['Neu',vNeu,'plus'],plan:['Essensplan',vPlan,'plan'],einkauf:['Einkauf',vEinkauf,'korb'],ein:['Tage',vEin,'regler']};
   $('#titel').textContent=T[S.tab][0];
   zeigeStand();
   $('#main').innerHTML=(S.meldung?`<div class="status" role="status">${esc(S.meldung)}</div>`:'')+(token?T[S.tab][1]():vVerbinden());
@@ -250,6 +250,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='filter')S.filter=v;
   else if(a==='oeffne'){S.von={tab:S.tab,y:scrollY};S.tab='rezepte';S.offen=v;S.meldung='';zeichne();return scrollTo(0,0)}
   else if(a==='zurueck'){const h=S.von||{tab:'rezepte',y:0};S.tab=h.tab;S.offen=null;S.meldung='';zeichne();return scrollTo(0,h.y)}
+  else if(['wocheNr','obst','habich','kopieren'].includes(a))return einkaufAktion(a,v);
   else if(a==='abc'){S.buchstabe=v;$('#liste').innerHTML=liste();return}
   else if(a==='aussuchen'){S.waehle=v;S.planY=scrollY;S.tab='rezepte';S.offen=null;scrollTo(0,0)}
   else if(a==='abbrechen'){S.waehle=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}
@@ -292,13 +293,14 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
   const t=e.target;
+  if(t.id==='gramm'){const g=parseInt(t.value);S.einkauf={...S.einkauf};g>0?S.einkauf.gramm=g:delete S.einkauf.gramm;speichereEinkauf();return zeichne()}
   if(t.id==='intag'&&t.value){setze(t.value,S.offen);S.meldung='Eingeplant am '+tagName(t.value)+'.';zeichne();return scrollTo(0,0)}
 });
 
 /* ---------- Start ---------- */
 function oeffne(t){
   token=t;S.meldung='';
-  const k=lies_('wr-kopie',null);if(k)uebernimmStand(k.rezepte,{basis:k.basis,tage:k.tage,plan:k.plan,radApp:k.radApp});
+  const k=lies_('wr-kopie',null);if(k)uebernimmStand(k.rezepte,{basis:k.basis,tage:k.tage,plan:k.plan,radApp:k.radApp,einkauf:k.einkauf});
   zeichne();lade();
 }
 /* Ein begonnener Entwurf bleibt erhalten und erscheint nach dem Entsperren wieder. */

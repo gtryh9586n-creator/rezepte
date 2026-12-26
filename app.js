@@ -1,0 +1,256 @@
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const IC={buch:'M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM4 21V5M9 8h7',plan:'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',plus:'M12 5v14M5 12h14',rad:'M5.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM18.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5.5 16.5L9 9h7l2.5 7.5M9 9l3.5 7.5L16 9M8 6h3',regler:'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',foto:'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',datei:'M6 3h8l4 4v14H6zM14 3v4h4',stift:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3'};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
+const WT=['Mo','Di','Mi','Do','Fr','Sa','So'];
+
+const S={tab:'rezepte',filter:'alle',suche:'',offen:null,entwurf:null,rezepte:[],basis:{kochtage:[0,2,6],radtage:[],wochen:2},tage:{weg:{},rad:{}},plan:{eintraege:{}},geladen:false,meldung:'',busy:false,loeschen:false,wahlTag:null};
+
+/* ---------- Daten: privates GitHub-Repository ---------- */
+const API='https://api.github.com/repos/gtryh9586n-creator/rezepte-daten/contents/';
+const lies_=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const merke=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+let token=lies_('wr-token',''),offen=lies_('wr-offen',[]),sendet=false,stand='';
+const bereit=()=>!!S.geladen;
+const kopf=()=>({Authorization:'Bearer '+token,Accept:'application/vnd.github+json'});
+async function hole(datei){
+  const a=await fetch(API+datei,{headers:kopf(),cache:'no-store'});
+  if(!a.ok)throw{status:a.status};
+  const j=await a.json();
+  let b64=j.content;
+  if(!b64){const g=await fetch(j.git_url,{headers:kopf(),cache:'no-store'});if(!g.ok)throw{status:g.status};b64=(await g.json()).content}
+  const roh=Uint8Array.from(atob(b64.replace(/\s/g,'')),c=>c.charCodeAt(0));
+  return{sha:j.sha,wert:JSON.parse(new TextDecoder().decode(roh))};
+}
+function b64(text){const u=new TextEncoder().encode(text);let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(t)}
+function wende(datei,wert,op){
+  if(datei==='plan.json'){wert[op.teil]=op.wert;return wert}
+  const l=wert.filter(r=>r.id!==op.id);if(op.wert)l.push(op.wert);return l;
+}
+const dateiVon=op=>op.teil?'plan.json':'rezepte.json';
+function uebernimmStand(rezepte,plan){
+  for(const op of offen)op.teil?plan=wende('plan.json',plan,op):rezepte=wende('rezepte.json',rezepte,op);
+  S.rezepte=rezepte;S.basis=plan.basis;S.tage=plan.tage;S.plan=plan.plan;S.geladen=true;
+  merke('wr-kopie',{rezepte,...plan});
+}
+const fehlertext=e=>e?.status===401?'Der Zugangsschlüssel ist ungültig oder abgelaufen.':e?.status===403||e?.status===404?'Der Schlüssel darf nicht auf rezepte-daten zugreifen.':'Keine Verbindung. Änderungen werden später übertragen.';
+/* Schickt wartende Änderungen; bei Konflikt wird auf dem neuesten Stand neu angewendet. */
+async function sende(){
+  if(sendet||!token||!offen.length)return;
+  sendet=true;zeigeStand();
+  try{
+    while(offen.length){
+      const datei=dateiVon(offen[0]),paket=offen.filter(o=>dateiVon(o)===datei);
+      for(let v=0;;v++){
+        const{sha,wert}=await hole(datei);
+        const neu=paket.reduce((w,o)=>wende(datei,w,o),wert);
+        const a=await fetch(API+datei,{method:'PUT',headers:kopf(),body:JSON.stringify({message:'App: '+datei+' geändert',sha,content:b64(JSON.stringify(neu,null,1))})});
+        if(a.ok)break;
+        if(![409,422].includes(a.status)||v>=3)throw{status:a.status};
+      }
+      offen=offen.filter(o=>!paket.includes(o));merke('wr-offen',offen);
+    }
+    stand='';
+  }catch(e){stand=fehlertext(e)}
+  sendet=false;zeigeStand();
+}
+function merkeOp(op){
+  const gleich=o=>op.teil?o.teil===op.teil:o.id===op.id&&!o.teil;
+  offen=[...offen.filter(o=>sendet||!gleich(o)),JSON.parse(JSON.stringify(op))];
+  if(!merke('wr-offen',offen))S.meldung='Der Speicher des Handys ist voll.';
+  merke('wr-kopie',{rezepte:S.rezepte,basis:S.basis,tage:S.tage,plan:S.plan});
+  sende();return true;
+}
+const speichereRezept=r=>merkeOp({id:r.id,wert:r});
+const speichereBasis=()=>merkeOp({teil:'basis',wert:S.basis});
+const speichereTage=()=>merkeOp({teil:'tage',wert:S.tage});
+const speicherePlan=()=>merkeOp({teil:'plan',wert:S.plan});
+async function lade(){
+  if(!token)return zeichne();
+  try{await sende();const[r,p]=await Promise.all([hole('rezepte.json'),hole('plan.json')]);uebernimmStand(r.wert,p.wert);stand=''}
+  catch(e){stand=fehlertext(e)}
+  if(document.activeElement?.matches('input,textarea,select'))zeigeStand();else zeichne();
+}
+function zeigeStand(){const el=$('#sync');el.textContent=!token?'Noch nicht verbunden':stand||(offen.length?'Übertrage …':S.geladen?'Mit GitHub synchron':'Lade …')}
+
+/* ---------- Plan ---------- */
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function datumsliste(){const h=new Date();h.setHours(12,0,0,0);return Array.from({length:S.basis.wochen*7},(_,i)=>{const d=new Date(h);d.setDate(h.getDate()+i);return d})}
+const wtag=d=>(d.getDay()+6)%7;
+const istWeg=d=>iso(d) in S.tage.weg;
+const istRad=d=>S.tage.rad[iso(d)]??S.basis.radtage.includes(wtag(d));
+const kannKochen=d=>!istWeg(d)&&!istRad(d)&&S.basis.kochtage.includes(wtag(d));
+const rz=id=>S.rezepte.find(r=>r.id===id);
+/* Rechnet Reste fort. Nach mehr als 4 Kalendertagen wird nichts mehr als Rest eingeplant. */
+function simuliere(eintraege){
+  let rest=null;
+  return datumsliste().map((d,i)=>{
+    const k=iso(d),x={d,k,art:'offen'},e=rz(eintraege[k]);
+    if(rest&&i-rest.start>4)rest=null;
+    if(istWeg(d)){x.art='weg';x.text=S.tage.weg[k]}
+    else if(e&&!istRad(d)){x.art='koch';x.r=e;x.n=e.reichtTage||1;rest=x.n>1?{r:e,i:1,n:x.n,start:i}:null}
+    else if(rest){rest.i++;x.art='rest';x.r=rest.r;x.i=rest.i;x.n=rest.n;if(rest.i>=rest.n)rest=null}
+    x.rad=istRad(d);return x});
+}
+function erstellePlan(){
+  const liste=datumsliste(),eintraege={},genutzt={};let neu=0;
+  liste.forEach((d,i)=>{
+    const stand=simuliere(eintraege)[i];
+    if(stand.art!=='offen'||!kannKochen(d))return;
+    let bedarf=1;for(let j=i+1;j<liste.length&&j<=i+4&&!kannKochen(liste[j]);j++)if(!istWeg(liste[j]))bedarf++;
+    if(i%7===0)neu=0;
+    const kand=S.rezepte.filter(r=>r.imPlan!==false).map(r=>{
+      const s=r.sterne||0;let g=s===0?(neu?0.3:2):[0,0.05,0.2,2,5,8][s];
+      g*=(r.reichtTage||1)>=bedarf?3:(r.reichtTage||1)/bedarf;
+      if(genutzt[r.id]!==undefined)g*=i-genutzt[r.id]<7?0.02:0.3;
+      return{r,g}});
+    let z=Math.random()*kand.reduce((a,c)=>a+c.g,0);
+    const w=kand.find(c=>(z-=c.g)<=0)||kand[0];
+    if(w){eintraege[iso(d)]=w.r.id;genutzt[w.r.id]=i;if(!w.r.sterne)neu++}
+  });
+  S.plan={eintraege};speicherePlan();zeichne();
+}
+
+/* ---------- Ansichten ---------- */
+const sterne=n=>n?`<span class="sterne" aria-label="${n} von 5 Sternen">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`:'<span class="neben">Noch nicht gekocht</span>';
+const bild=()=>'';
+function vRezepte(){
+  if(S.offen&&rz(S.offen))return vDetail(rz(S.offen));
+  const F={alle:['Alle',()=>1],top:['Lieblinge',r=>r.sterne>=4],ok:['Bis 3 Sterne',r=>r.sterne>0&&r.sterne<4],neu:['Nie gekocht',r=>!r.sterne]};
+  return `<input id="suche" type="search" placeholder="Titel oder Zutat suchen" aria-label="Suchen" value="${esc(S.suche)}">
+  <div class="chips">${Object.entries(F).map(([k,v])=>`<button data-a="filter" data-v="${k}" class="${S.filter===k?'an':''}">${v[0]}</button>`).join('')}</div>
+  <div id="liste">${liste(F[S.filter][1])}</div>`;
+}
+function liste(f){
+  if(!bereit())return '';
+  if(!S.rezepte.length)return `<div class="karte"><b>Noch keine Rezepte</b><div class="neben">Schick mir Fotos oder PDFs im Chat, oder lege eins von Hand an.</div><p><button class="haupt" data-a="tab" data-v="neu">${ic('plus')}Erstes Rezept</button></p></div>`;
+  const q=S.suche.toLowerCase();
+  const l=S.rezepte.filter(r=>f(r)&&(r.titel+' '+r.zutaten).toLowerCase().includes(q)).sort((a,b)=>(b.sterne||0)-(a.sterne||0)||a.titel.localeCompare(b.titel,'de'));
+  return (l.length>60?`<p class="neben">${l.length} Rezepte, hier die ersten 60. Nutze die Suche.</p>`:'')+l.slice(0,60).map(r=>`<button class="rz" data-a="oeffne" data-v="${esc(r.id)}">${bild(r)}<span><b>${esc(r.titel)}</b>${sterne(r.sterne)}<span class="neben" style="display:block">reicht ${r.reichtTage} ${r.reichtTage>1?'Tage':'Tag'}${r.dauer?' · '+esc(r.dauer)+' Min.':''}</span></span></button>`).join('')||'<p class="neben">Nichts gefunden.</p>';
+}
+const wahlSterne=n=>`<div class="wahl" role="group" aria-label="Bewertung">${[1,2,3,4,5].map(i=>`<button data-a="stern" data-v="${i}" class="${i<=n?'voll':''}" aria-label="${i} Sterne">★</button>`).join('')}</div><div class="neben">${n?'Erneut auf denselben Stern tippen entfernt die Bewertung.':'Noch nie gekocht – keine Bewertung.'}</div>`;
+const zeilen=t=>String(t||'').split('\n').map(s=>s.trim()).filter(Boolean).map(s=>`<li>${esc(s)}</li>`).join('');
+function vDetail(r){return `<button data-a="zurueck">‹ Alle Rezepte</button>
+  <div class="karte"><h2 style="margin-top:8px;font-size:22px">${esc(r.titel)}</h2><div class="neben">${[r.portionen&&esc(r.portionen)+' Portionen',r.dauer&&esc(r.dauer)+' Min.',`reicht ${r.reichtTage} Tage`.replace('1 Tage','1 Tag')].filter(Boolean).join(' · ')}</div><h2>Deine Bewertung</h2>${wahlSterne(r.sterne)}<p><button data-a="implan" class="${r.imPlan!==false?'an':''}" aria-pressed="${r.imPlan!==false}">${r.imPlan!==false?'✓ Kommt in den Essensplan':'Nicht im Essensplan'}</button></p></div>
+  <div class="karte"><b>Zutaten</b><ul>${zeilen(r.zutaten)}</ul></div>
+  <div class="karte"><b>Zubereitung</b><ol>${zeilen(r.schritte)}</ol></div>
+  ${r.notiz?`<div class="karte"><b>Notiz</b><div>${esc(r.notiz)}</div></div>`:''}
+  <div class="reihe" style="margin-top:12px"><button data-a="bearbeite">${ic('stift')}Bearbeiten</button><button data-a="loesche" class="${S.loeschen?'haupt':''}">${S.loeschen?'Wirklich löschen?':'Löschen'}</button></div>`}
+function vNeu(){
+  if(S.entwurf){const e=S.entwurf;return `<div class="karte"><b>Bitte prüfen und speichern</b>
+   <label for="titelF">Titel</label><input id="titelF" data-f="titel" value="${esc(e.titel)}">
+   <div class="reihe"><div><label for="por">Portionen</label><input id="por" data-f="portionen" inputmode="numeric" value="${esc(e.portionen)}"></div><div><label for="dau">Minuten</label><input id="dau" data-f="dauer" inputmode="numeric" value="${esc(e.dauer)}"></div></div>
+   <label>Reicht für</label><div class="reihe">${[1,2,3,4].map(n=>`<button data-a="reicht" data-v="${n}" class="${e.reichtTage===n?'an':''}">${n} ${n>1?'Tage':'Tag'}</button>`).join('')}</div>
+   <label for="zut">Zutaten (eine pro Zeile)</label><textarea id="zut" data-f="zutaten" rows="8">${esc(e.zutaten)}</textarea>
+   <label for="sch">Zubereitung (ein Schritt pro Zeile)</label><textarea id="sch" data-f="schritte" rows="8">${esc(e.schritte)}</textarea>
+   <label for="not">Notiz</label><input id="not" data-f="notiz" value="${esc(e.notiz)}">
+   <label>Bewertung</label>${wahlSterne(e.sterne)}
+   <div class="reihe" style="margin-top:16px"><button class="haupt" data-a="speichern" ${S.busy?'disabled':''}>Speichern</button><button data-a="verwerfen">Verwerfen</button></div></div>`}
+  return `<div class="karte"><b>Foto, PDF oder Rezeptbuch</b><div class="neben">Schick es mir im Claude-Chat. Ich lese es aus und trage die Rezepte hier ein.</div></div>
+  <p><button class="haupt" data-a="hand" style="width:100%">${ic('stift')}Von Hand anlegen</button></p>`;
+}
+const fmt=d=>d.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'});
+function vPlan(){
+  if(!bereit())return '';
+  const t=simuliere(S.plan.eintraege),hat=t.some(x=>x.art==='koch');
+  return `<button class="haupt" data-a="plan" style="width:100%" ${S.rezepte.length?'':'disabled'}>${hat?'Plan neu mischen':'Essensplan erstellen'}</button>
+  <p class="neben">${S.rezepte.length?'Lieblinge kommen öfter dran. Tippe an einem Tag auf „Ändern“, um Rezept, Rad oder außer Haus festzulegen.':'Lege zuerst ein paar Rezepte an.'}</p>
+  ${t.map(x=>{
+    let h;
+    if(x.art==='weg')h=`<b>Außer Haus</b><div class="neben">${esc(x.text)}</div>`;
+    else if(x.art==='koch')h=`<b>Kochen: ${esc(x.r.titel)}</b><div class="neben">reicht ${x.n} ${x.n>1?'Tage':'Tag'}</div>`;
+    else if(x.art==='rest')h=`<b>${esc(x.r.titel)}</b><div class="neben">Vorgekocht, Tag ${x.i} von ${x.n}</div>`;
+    else h=`<b class="warn">Noch nichts da</b><div class="neben">${x.rad?'Radtag: vorher etwas vorkochen oder Vorrat nutzen.':'Kein Kochtag und keine Reste.'}</div>`;
+    const w=S.wahlTag===x.k;
+    return `<div class="karte tag ${x.art}"><div class="neben">${fmt(x.d)}${x.rad?' · Radtag':''}</div>${h}
+    <div class="reihe" style="margin-top:8px">${x.r?`<button data-a="oeffne" data-v="${esc(x.r.id)}">Rezept</button>`:''}<button data-a="wahl" data-v="${x.k}" aria-expanded="${w}">Ändern</button></div>
+    ${w?`<label for="rzw">Hier kochen</label><select id="rzw" data-tag="${x.k}" ${x.rad||x.art==='weg'?'disabled':''}><option value="">– nicht kochen –</option>${S.rezepte.map(r=>`<option value="${esc(r.id)}" ${S.plan.eintraege[x.k]===r.id?'selected':''}>${esc(r.titel)} (${r.reichtTage} T.)</option>`).join('')}</select>
+    <div class="reihe" style="margin-top:8px"><button data-a="rad" data-v="${x.k}" class="${x.rad?'an':''}">${ic('rad')}Radtag</button><button data-a="weg" data-v="${x.k}" class="${x.art==='weg'?'an':''}">Außer Haus</button></div>`:''}</div>`}).join('')}`;
+}
+function vVerbinden(){
+  return `<form class="karte" id="verbinden"><b>Mit deinen Rezepten verbinden</b><div class="neben">Füge den GitHub-Schlüssel ein, der nur für rezepte-daten gilt. Er bleibt auf diesem Gerät.</div>
+  <input type="text" autocomplete="username" value="rezepte-daten" readonly aria-label="Konto" style="margin-top:12px">
+  <label for="tok">Zugangsschlüssel</label><input id="tok" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
+  <p><button class="haupt" type="submit" style="width:100%">Verbinden</button></p></form>`;
+}
+function vEin(){
+  if(!bereit())return '';
+  const reihe=(a,l)=>`<div class="tage">${WT.map((n,i)=>`<button data-a="${a}" data-v="${i}" class="${l.includes(i)?'an':''}" aria-pressed="${l.includes(i)}">${n}</button>`).join('')}</div>`;
+  const h=iso(new Date()),weg=Object.entries(S.tage.weg).filter(([k])=>k>=h).sort();
+  return `<div class="karte"><b>Kochtage</b><div class="neben">An diesen Tagen darf der Plan Kochen vorsehen.</div><p></p>${reihe('koch',S.basis.kochtage)}</div>
+  <div class="karte"><b>Feste Radtage</b><div class="neben">Kein Kochen. Im Winter leer lassen, einzelne Tage änderst du im Plan.</div><p></p>${reihe('radwt',S.basis.radtage)}</div>
+  <div class="karte"><b>Planzeitraum</b><div class="reihe" style="margin-top:8px">${[1,2,3,4].map(n=>`<button data-a="wochen" data-v="${n}" class="${S.basis.wochen===n?'an':''}">${n} Wo.</button>`).join('')}</div></div>
+  <div class="karte"><b>Außer Haus</b><div class="neben">Diese Tage werden nicht verplant.</div>
+  <div class="reihe"><div><label for="von">Von</label><input type="date" id="von" min="${h}"></div><div><label for="bis">Bis</label><input type="date" id="bis" min="${h}"></div></div>
+  <label for="was">Anlass</label><input id="was" placeholder="z. B. Besuch bei Freunden"><p><button data-a="wegneu">Eintragen</button></p>
+  ${weg.map(([k,v])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span>${fmt(new Date(k+'T12:00'))} · ${esc(v)}</span><button data-a="wegx" data-v="${k}" aria-label="Entfernen">✕</button></div>`).join('')}</div>
+  <div class="karte"><b>Verbindung</b><div class="reihe" style="margin-top:8px"><button data-a="neuladen">Neu laden</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
+}
+function zeichne(){
+  const T={rezepte:['Rezepte',vRezepte,'buch'],neu:['Neu',vNeu,'plus'],plan:['Essensplan',vPlan,'plan'],ein:['Meine Tage',vEin,'regler']};
+  $('#titel').textContent=T[S.tab][0];
+  zeigeStand();
+  $('#main').innerHTML=(S.meldung?`<div class="status" role="status">${esc(S.meldung)}</div>`:'')+(token?T[S.tab][1]():vVerbinden());
+  $('#nav').innerHTML=Object.entries(T).map(([k,v])=>`<button data-a="tab" data-v="${k}" class="${S.tab===k?'an':''}">${ic(v[2])}${v[0]}</button>`).join('');
+}
+
+/* ---------- Bedienung ---------- */
+const um=(l,i)=>l.includes(i)?l.filter(x=>x!==i):[...l,i];
+document.addEventListener('click',async ev=>{
+  const b=ev.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,v=b.dataset.v;
+  if(a!=='loesche')S.loeschen=false;
+  if(a==='tab'){S.tab=v;S.offen=null;if(!S.busy)S.meldung='';scrollTo(0,0)}
+  else if(a==='filter')S.filter=v;
+  else if(a==='oeffne'){S.tab='rezepte';S.offen=v;scrollTo(0,0)}
+  else if(a==='zurueck')S.offen=null;
+  else if(a==='stern'){const z=S.tab==='neu'?S.entwurf:rz(S.offen);z.sterne=z.sterne===+v?0:+v;if(S.tab!=='neu')speichereRezept(z)}
+  else if(a==='implan'){const z=rz(S.offen);z.imPlan=z.imPlan===false;speichereRezept(z)}
+  else if(a==='reicht')S.entwurf.reichtTage=+v;
+  else if(a==='hand')S.entwurf={titel:'',portionen:'',dauer:'',zutaten:'',schritte:'',notiz:'',reichtTage:2,sterne:0,bild:null};
+  else if(a==='bearbeite'){S.entwurf={...rz(S.offen)};S.tab='neu';scrollTo(0,0)}
+  else if(a==='verwerfen'){S.entwurf=null;S.meldung=''}
+  else if(a==='speichern'){
+    const e=S.entwurf;if(!e.titel.trim()){S.meldung='Bitte gib einen Titel ein.';return zeichne()}
+    if(!bereit()){S.meldung='Deine Daten laden noch.';return zeichne()}
+    const r={...e,id:e.id||'r'+Date.now().toString(36)};
+    S.rezepte=[...S.rezepte.filter(x=>x.id!==r.id),r];speichereRezept(r);S.entwurf=null;S.meldung='';S.tab='rezepte';S.offen=r.id;scrollTo(0,0)
+  }
+  else if(a==='loesche'){if(!S.loeschen)S.loeschen=true;else{const id=S.offen;S.loeschen=false;S.offen=null;S.rezepte=S.rezepte.filter(r=>r.id!==id);merkeOp({id,wert:null})}}
+  else if(a==='plan')return erstellePlan();
+  else if(a==='neuladen')return lade();
+  else if(a==='trennen'){token='';offen=[];S.geladen=false;S.rezepte=[];S.tab='rezepte';['wr-token','wr-kopie','wr-offen'].forEach(k=>localStorage.removeItem(k))}
+  else if(a==='wahl')S.wahlTag=S.wahlTag===v?null:v;
+  else if(a==='rad'){const d=new Date(v+'T12:00');S.tage.rad[v]=!istRad(d);speichereTage()}
+  else if(a==='weg'){v in S.tage.weg?delete S.tage.weg[v]:S.tage.weg[v]='Unterwegs';speichereTage()}
+  else if(a==='koch'){S.basis.kochtage=um(S.basis.kochtage,+v);speichereBasis()}
+  else if(a==='radwt'){S.basis.radtage=um(S.basis.radtage,+v);speichereBasis()}
+  else if(a==='wochen'){S.basis.wochen=+v;speichereBasis()}
+  else if(a==='wegneu'){const von=$('#von').value,bis=$('#bis').value||von;if(!von||bis<von){S.meldung='Bitte wähle ein gültiges Datum.';return zeichne()}
+    const was=$('#was').value.trim()||'Unterwegs';for(let d=new Date(von+'T12:00'),n=0;iso(d)<=bis&&n<90;d.setDate(d.getDate()+1),n++)S.tage.weg[iso(d)]=was;S.meldung='';speichereTage()}
+  else if(a==='wegx'){delete S.tage.weg[v];speichereTage()}
+  zeichne();
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.f&&S.entwurf)S.entwurf[t.dataset.f]=t.value;
+  if(t.id==='suche'){S.suche=t.value;const F={alle:()=>1,top:r=>r.sterne>=4,ok:r=>r.sterne>0&&r.sterne<4,neu:r=>!r.sterne};$('#liste').innerHTML=liste(F[S.filter])}
+});
+document.addEventListener('change',async e=>{
+  const t=e.target;
+  if(t.dataset.tag){t.value?S.plan.eintraege[t.dataset.tag]=t.value:delete S.plan.eintraege[t.dataset.tag];speicherePlan();return zeichne()}
+});
+
+/* ---------- Start ---------- */
+document.addEventListener('submit',async e=>{
+  e.preventDefault();const t=$('#tok').value.trim();if(!t)return;
+  token=t;S.meldung='';
+  try{await hole('plan.json')}catch(x){token='';S.meldung=fehlertext(x);return zeichne()}
+  merke('wr-token',token);zeichne();lade();
+});
+const kopie=lies_('wr-kopie',null);
+if(token&&kopie)uebernimmStand(kopie.rezepte,{basis:kopie.basis,tage:kopie.tage,plan:kopie.plan});
+zeichne();lade();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!S.entwurf)lade()});
+addEventListener('online',lade);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

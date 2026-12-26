@@ -81,8 +81,8 @@ function speichereEinkauf(){
 
 /* Haltbarkeit: Tage nach der Lieferung am Freitag (Samstag = 1). Richtwerte. Fisch ist immer Tiefkühlware. */
 const FRISCHE=[
-  [3,'Hackfleisch',/hackfleisch|tatar/i],
-  [3,'Frisches Fleisch',/hähnchen|hühnchen|puten|entenbrust|rinder|rumpsteak|schwein|kalbs|lamm|schnitzel/i],
+  [3,'Hackfleisch',/hackfleisch|schweinhack|rinderhack|gehacktes|tatar/i],
+  [3,'Frisches Fleisch',/hähnchen|hühnchen|hühnerbr[uü]|entrecôte|puten|entenbrust|rinder|rumpsteak|schwein|kalbs|lamm|schnitzel/i],
   [4,'Empfindliches Grünzeug, Pilze oder Beeren',/spinat|rucola|feldsalat|friséesalat|eichblatt|sprossen|champignon|pilze|erdbeer|himbeer|brombeer|heidelbeer|johannisbeer|beeren/i],
   [6,'Blattsalat',/salat/i]];
 const HAELT=/\bTK\b|gefr|konserve|dose|räucher|stremel|schinken|aufschnitt|salami|würstchen|brühe|fond|sauce|dressing|stäbchen|vegan|wacholder|krautsalat/i;

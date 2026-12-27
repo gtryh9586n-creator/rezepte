@@ -94,7 +94,7 @@ async function lade(){
   if(document.activeElement?.matches('input,textarea,select'))zeigeStand();else zeichne();
 }
 function zeigeStand(){const el=$('#sync');el.textContent=!token?(lies_('wr-tresor',null)?'Gesperrt':'Noch nicht verbunden'):stand||(offen.length?'Übertrage …':S.geladen?heuteText():'Lade …')}
-function heuteText(){const x=simuliere(S.plan.eintraege).find(x=>x.k===iso(new Date()));return !x?'':x.art==='weg'?'Heute außer Haus':x.art==='arbeit'?'Heute Essen auf der Arbeit':x.r?'Heute: '+x.r.titel:'Heute ist noch nichts geplant'}
+function heuteText(){const x=simuliere(S.plan.eintraege).find(x=>x.k===iso(new Date()));return !x?'':x.art==='weg'?'Heute außer Haus':x.art==='arbeit'?'Heute Essen auf der Arbeit':x.art!=='gestrichen'&&x.r?'Heute: '+x.r.titel:'Heute ist noch nichts geplant'}
 
 /* ---------- Plan ---------- */
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -115,11 +115,14 @@ function simuliere(eintraege){
     const k=iso(d),x={d,k,art:'offen'},e=rz(eintraege[k]);
     const alt=reste.filter(a=>i-a.start>4);if(alt.length)x.verfallen=alt.map(a=>a.r.titel);
     reste=reste.filter(a=>i-a.start<=4);
+    const raus=S.tage.ohneRest?.[k];x.raus=[];
+    if(raus===true&&reste.length)x.raus=[reste.shift().r];
+    else if(Array.isArray(raus)){x.raus=reste.filter(a=>raus.includes(a.r.id)).map(a=>a.r);reste=reste.filter(a=>!raus.includes(a.r.id))}
     if(istWeg(d)){x.art='weg';x.text=S.tage.weg[k]}
     else if(e&&!istRad(d)){x.art='koch';x.r=e;x.n=e.reichtTage||1;if(x.n>1)reste.push({r:e,i:1,n:x.n,start:i})}
-    else if(S.tage.ohneRest?.[k]&&reste.length){const a=reste[0];a.i++;x.art='gestrichen';x.r=a.r;if(a.i>=a.n)reste.shift()}
     else if(S.tage.arbeit?.[k]){x.art='arbeit';x.wartet=reste.map(a=>a.r.titel)}
     else if(reste.length){const a=reste[0];a.i++;x.art='rest';x.r=a.r;x.i=a.i;x.n=a.n;if(a.i>=a.n)reste.shift()}
+    if(x.art==='offen'&&x.raus.length)x.art='gestrichen';
     x.rad=istRad(d);return x});
 }
 function erstellePlan(){
@@ -169,10 +172,12 @@ function vorziehen(k){
   const von=naechstes(k);if(!von)return;
   const vorher=merkeStand(),titel=umlegen([von],[k]);fertig(vorher,`${titel} kochst du jetzt am ${tagName(k)}`);
 }
-function restStreichen(k){
-  const vorher=merkeStand(),ohneRest={...S.tage.ohneRest},an=!ohneRest[k];
-  an?ohneRest[k]=true:delete ohneRest[k];S.tage={...S.tage,ohneRest};speichereTage();
-  fertig(vorher,an?`Rest am ${tagName(k)} gestrichen`:`Rest am ${tagName(k)} wieder eingeplant`);
+function restStreichen(wert){
+  const[k,id]=wert.split('|'),vorher=merkeStand(),ohneRest={...S.tage.ohneRest};
+  const alt=Array.isArray(ohneRest[k])?ohneRest[k]:[],an=ohneRest[k]!==true&&!alt.includes(id);
+  const neu=ohneRest[k]===true?[]:um(alt,id);neu.length?ohneRest[k]=neu:delete ohneRest[k];
+  S.tage={...S.tage,ohneRest};speichereTage();
+  const titel=rz(id)?.titel||'Rest';fertig(vorher,an?`${titel}: Rest eingefroren`:`${titel}: Rest wieder eingeplant`);
 }
 function verschiebenZurueck(){
   const[plan,frost,tage]=JSON.parse(S.zurueckPlan);S.plan=plan;speicherePlan();S.tage=tage;speichereTage();
@@ -252,9 +257,10 @@ const planZeile=x=>{
     if(saisonFehlt(x.r,x.d))warn.push('Gerade keine Saison: '+esc(saisonFehlt(x.r,x.d)));
     const z=zuSpaet(x.r,x.d);if(z)S.einkauf?.frost?.[x.k]===x.r.id?teil.push('wird eingefroren'):warn.push(z.was+': evtl. nicht mehr frisch')}
   else if(x.art==='rest'){titel=esc(x.r.titel);teil.push('Vorgekocht, Tag '+x.i+' von '+x.n)}
-  else if(x.art==='gestrichen'){titel='Rest gestrichen';teil.push(esc(x.r.titel)+' zum Einfrieren oder für später')}
+  else if(x.art==='gestrichen'){titel='Noch nichts da'}
   else if(x.art==='arbeit'){titel='Essen auf der Arbeit';if(x.wartet.length)teil.push('Rest wartet: '+esc(x.wartet.join(', ')))}
   else{titel='Noch nichts da';warn.push(x.rad?'Radtag: vorher etwas vorkochen oder Vorrat nutzen':'Kein Kochtag und keine Reste')}
+  if(x.raus.length)teil.push('Eingefroren: '+esc(x.raus.map(r=>r.titel).join(', ')));
   if(x.verfallen)warn.push('Älter als 4 Tage, nicht mehr eingeplant: '+esc(x.verfallen.join(', ')));
   return{h,titel,klasse,teil:teil.join(' · '),warn}};
 const wtKurz=d=>WT[wtag(d)];
@@ -283,7 +289,7 @@ function tagBlatt(k){
   ${x.art==='koch'?`<button data-a="morgen" data-v="${k}">${z.h?'Erst morgen kochen':'Einen Tag später kochen'}</button>
   <button data-a="schieben" data-v="${k}">Auf nächsten Kochtag, alles rückt nach</button>
   <button data-a="nicht" data-v="${k}">Gericht streichen</button>`:''}
-  ${x.art==='rest'?`<button data-a="ohnerest" data-v="${k}">Rest streichen (einfrieren)</button>`:x.art==='gestrichen'?`<button data-a="ohnerest" data-v="${k}">Rest doch essen</button>`:''}
+  ${x.art==='rest'?`<button data-a="ohnerest" data-v="${k}|${esc(x.r.id)}">Rest einfrieren: ${esc(x.r.titel)}</button>`:''}${x.raus.map(r=>`<button data-a="ohnerest" data-v="${k}|${esc(r.id)}">Doch essen: ${esc(r.titel)}</button>`).join('')}
   ${x.art!=='koch'&&x.art!=='weg'&&!x.rad&&naechstes(k)?`<button data-a="vorziehen" data-v="${k}">${z.h?'Heute':'An diesem Tag'} kochen: ${esc(rz(S.plan.eintraege[naechstes(k)]).titel)}</button>`:''}
   ${x.art==='rest'||x.art==='offen'?`<button data-a="arbeit" data-v="${k}">${x.art==='rest'?'Esse auf der Arbeit, Rest verschieben':'Esse auf der Arbeit'}</button>`:x.art==='arbeit'?`<button data-a="arbeit" data-v="${k}">Doch zu Hause essen</button>`:''}
   <div class="reihe" style="margin-top:10px"><button data-a="rad" data-v="${k}" class="${x.rad?'an':''}" aria-pressed="${x.rad}">${ic('rad')}Radtag</button><button data-a="weg" data-v="${k}" class="${x.art==='weg'?'an':''}" aria-pressed="${x.art==='weg'}">Außer Haus</button></div>

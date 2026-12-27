@@ -345,14 +345,16 @@ function vEin(){
   if(!bereit())return '';
   const reihe=(a,l)=>`<div class="tage">${WT.map((n,i)=>`<button data-a="${a}" data-v="${i}" class="${l.includes(i)?'an':''}" aria-pressed="${l.includes(i)}">${n}</button>`).join('')}</div>`;
   const h=iso(new Date()),weg=Object.entries(S.tage.weg).filter(([k])=>k>=h).sort();
+  const rad=[...new Set([...(S.radApp||[]),...Object.keys(S.tage.rad)])].filter(k=>k>=h&&istRad(new Date(k+'T12:00'))).sort();
   return `<div class="karte"><b>Kochtage</b><div class="neben">An diesen Tagen darf der Plan Kochen vorsehen.</div><p></p>${reihe('koch',S.basis.kochtage)}</div>
-  <div class="karte"><b>Radtage</b><div class="neben">Kommen automatisch aus deiner Fitness-App.</div>${[...new Set([...(S.radApp||[]),...Object.keys(S.tage.rad)])].filter(k=>k>=h&&istRad(new Date(k+'T12:00'))).sort().map(k=>`<div style="margin-top:4px">${tagName(k)}</div>`).join('')||'<div style="margin-top:4px">Zurzeit keine eingetragen.</div>'}</div>
+  <div class="karte"><b>Radtage</b><div class="neben">Kommen automatisch aus deiner Fitness-App.</div>${rad.length?`<p><button data-a="radauf" aria-expanded="${!!S.radAuf}" style="width:100%">${S.radAuf?'Radtage ausblenden':'Alle Radtage anzeigen ('+rad.length+')'}</button></p>${S.radAuf?rad.map(k=>`<div style="margin-top:4px">${tagName(k)}</div>`).join(''):''}`:'<div style="margin-top:4px">Zurzeit keine eingetragen.</div>'}</div>
   <div class="karte"><b>Rezepte für den Essensplan</b><div class="reihe" style="margin-top:8px">${[['1','Nur Weight Watchers'],['','Alle Rezepte']].map(([v,t])=>`<button data-a="nurww" data-v="${v}" class="${nurWW()===!!v?'an':''}" aria-pressed="${nurWW()===!!v}">${t}</button>`).join('')}</div><div class="neben">Gilt für neue Vorschläge. Selbst aussuchen kannst du immer alles.</div></div>
   <div class="karte"><b>Planzeitraum</b><div class="reihe" style="margin-top:8px">${[1,2,3,4].map(n=>`<button style="padding:0;white-space:nowrap" data-a="wochen" data-v="${n}" class="${S.basis.wochen===n?'an':''}">${n}&nbsp;Wo.</button>`).join('')}</div></div>
   <div class="karte"><b>Außer Haus</b><div class="neben">Diese Tage werden nicht verplant.</div>
   <label for="von">Von</label><input type="date" id="von" min="${h}"><label for="bis">Bis (leer = nur ein Tag)</label><input type="date" id="bis" min="${h}">
   <label for="was">Anlass</label><input id="was" placeholder="z. B. Besuch bei Freunden"><p><button data-a="wegneu">Eintragen</button></p>
-  ${weg.map(([k,v])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span>${fmt(new Date(k+'T12:00'))} · ${esc(v)}</span><button data-a="wegx" data-v="${k}" aria-label="Entfernen">✕</button></div>`).join('')}</div>
+  ${weg.length?`<button data-a="wegauf" aria-expanded="${!!S.wegAuf}" style="width:100%">${S.wegAuf?'Termine ausblenden':'Alle Termine anzeigen ('+weg.length+')'}</button>`:''}
+  ${S.wegAuf?weg.map(([k,v])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span>${fmt(new Date(k+'T12:00'))} · ${esc(v)}</span><button data-a="wegx" data-v="${k}" aria-label="Entfernen">✕</button></div>`).join(''):''}</div>
   ${kalenderKarte()}
   <div class="karte"><b>Verbindung</b><div style="display:grid;gap:8px;margin-top:8px"><button data-a="neuladen">Neu laden</button>${GESICHT.moeglich()?`<button data-a="gesichtein">${gesicht()?'Face ID neu einrichten':'Face ID einrichten'}</button>`:''}<button data-a="sperren">Jetzt sperren</button><button data-a="tauschen">GitHub-Schlüssel tauschen</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
 }
@@ -376,7 +378,7 @@ document.addEventListener('click',async ev=>{
   const a=b.dataset.a,v=b.dataset.v;
   if(a!=='loesche')S.loeschen=false;
   if(a!=='plan')S.mischen=false;
-  if(a==='tab')S.lieferAuf=false;
+  if(a==='tab'){S.lieferAuf=false;S.wegAuf=S.radAuf=false}
   if(!['wahl','vzurueck','morgen','schieben','vorziehen','ohnerest','nachholen'].includes(a))S.verschoben=S.zurueckPlan=null;
   if(['tab','oeffne','aussuchen','nicht','arbeit','morgen','schieben','vorziehen','ohnerest','nachholen'].includes(a))S.wahlTag=null;
   if(a==='tab'){S.tab=v;S.offen=null;S.waehle=null;if(!S.busy)S.meldung='';scrollTo(0,0)}
@@ -427,6 +429,8 @@ document.addEventListener('click',async ev=>{
   else if(a==='wochen'){S.basis.wochen=+v;speichereBasis()}
   else if(a==='wegneu'){const von=$('#von').value,bis=$('#bis').value||von;if(!von||bis<von){S.meldung='Bitte wähle ein gültiges Datum.';return zeichne()}
     const was=$('#was').value.trim()||'Unterwegs';const vorher=merkeStand();for(let d=new Date(von+'T12:00'),n=0;iso(d)<=bis&&n<90;d.setDate(d.getDate()+1),n++){const k=iso(d);ausfall(k,()=>{S.tage.weg[k]=was;speichereTage()})}if(S.verschoben)S.zurueckPlan=vorher;S.meldung=''}
+  else if(a==='wegauf')S.wegAuf=!S.wegAuf;
+  else if(a==='radauf')S.radAuf=!S.radAuf;
   else if(a==='wegx'){delete S.tage.weg[v];speichereTage()}
   zeichne();
 });

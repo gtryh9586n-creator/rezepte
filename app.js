@@ -136,6 +136,30 @@ function erstellePlan(){
   S.plan={eintraege,fest,bis:S.plan.bis};speicherePlan();zeichne();
 }
 
+/* Verschieben: morgen = nur dieses Gericht. Sonst rückt jedes Gericht ab hier auf den nächsten Platz, das letzte auf den nächsten freien Kochtag. */
+const plusEins=k=>{const d=new Date(k+'T12:00');d.setDate(d.getDate()+1);return iso(d)};
+const morgenFrei=k=>{const m=plusEins(k),d=new Date(m+'T12:00');return !S.plan.eintraege[m]&&!istWeg(d)&&!istRad(d)};
+function verschiebe(k,morgen){
+  const vorher=JSON.stringify([S.plan,S.einkauf?.frost||null]);
+  const ein={...S.plan.eintraege},fest={...S.plan.fest},frost={...S.einkauf?.frost};
+  const alt=morgen?[k]:Object.keys(ein).filter(x=>x>=k).sort();
+  const frei=x=>{const d=new Date(x+'T12:00');return !istWeg(d)&&!istRad(d)};
+  const neu=morgen?[plusEins(k)]:alt.slice(1).filter(frei);
+  for(let x=alt[alt.length-1],n=0;neu.length<alt.length&&n<120;n++){x=plusEins(x);if(morgen||kannKochen(new Date(x+'T12:00')))neu.push(x)}
+  if(neu.length<alt.length){S.meldung='Kein freier Kochtag gefunden.';return zeichne()}
+  const packen=alt.map(x=>({id:ein[x],fest:fest[x]||'ich',frost:frost[x]===ein[x]}));
+  alt.forEach(x=>{delete ein[x];delete fest[x];delete frost[x]});
+  packen.forEach((p,i)=>{ein[neu[i]]=p.id;fest[neu[i]]=p.fest;if(p.frost)frost[neu[i]]=p.id});
+  S.plan={...S.plan,eintraege:ein,fest};speicherePlan();
+  if(S.einkauf?.frost){S.einkauf={...S.einkauf,frost};speichereEinkauf()}
+  S.zurueckPlan=vorher;S.verschoben=`${rz(packen[0].id)?.titel||'Gericht'} ist jetzt am ${tagName(neu[0])}`;zeichne();
+}
+function verschiebenZurueck(){
+  const[plan,frost]=JSON.parse(S.zurueckPlan);S.plan=plan;speicherePlan();
+  if(frost){S.einkauf={...S.einkauf,frost};speichereEinkauf()}
+  S.zurueckPlan=S.verschoben=null;zeichne();
+}
+
 /* ---------- Ansichten ---------- */
 const sterne=n=>n?`<span class="sterne" aria-label="${n} von 5 Sternen">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`:'<span class="neben">Noch nicht gekocht</span>';
 const bild=()=>'';
@@ -224,7 +248,8 @@ function vPlan(){
   }
   const knopf=`<button class="${hat&&!S.mischen?'':'haupt'}" data-a="plan" style="width:100%;margin-top:16px" ${S.rezepte.length?'':'disabled'}>${S.mischen?'Vorschläge wirklich neu mischen?':hat?'Plan neu mischen':'Essensplan erstellen'}</button>
   <p class="neben">${S.rezepte.length?'Lieblinge kommen öfter dran. Selbst gewählte Gerichte bleiben beim Mischen stehen.'+(festBis()>=iso(new Date())?' Neue Vorschläge gibt es erst nach dem '+tagName(festBis())+'.':''):'Lege zuerst ein paar Rezepte an.'}</p>`;
-  return hat?out+'</div>'+knopf:knopf+out+'</div>';
+  const info=S.verschoben?`<div class="karte" role="status" style="margin-top:0">${esc(S.verschoben)}<p style="margin:8px 0 0"><button data-a="vzurueck">Rückgängig</button></p></div>`:'';
+  return info+(hat?out+'</div>'+knopf:knopf+out+'</div>');
 }
 /* Aktionen zu einem Tag, als Blatt von unten */
 function tagBlatt(k){
@@ -234,7 +259,9 @@ function tagBlatt(k){
   ${x.r?`<button class="haupt" data-a="oeffne" data-v="${esc(x.r.id)}">Rezept ansehen</button>`:''}
   ${x.art==='koch'&&zuSpaet(x.r,x.d)?frostKnopf(x.r,x.k):''}
   ${x.art==='weg'||x.rad?'':`<button class="${x.r?'':'haupt'}" data-a="aussuchen" data-v="${k}">${x.art==='koch'?'Anderes Rezept aussuchen':'Rezept aussuchen'}</button>`}
-  ${x.art==='koch'?`<button data-a="nicht" data-v="${k}">Nicht kochen</button>`:''}
+  ${x.art==='koch'?`${morgenFrei(k)?`<button data-a="morgen" data-v="${k}">${z.h?'Erst morgen kochen':'Einen Tag später kochen'}</button>`:''}
+  <button data-a="schieben" data-v="${k}">Auf nächsten Kochtag, alles rückt nach</button>
+  <button data-a="nicht" data-v="${k}">Gericht streichen</button>`:''}
   ${x.art==='rest'||x.art==='offen'?`<button data-a="arbeit" data-v="${k}">${x.art==='rest'?'Esse auf der Arbeit, Rest verschieben':'Esse auf der Arbeit'}</button>`:x.art==='arbeit'?`<button data-a="arbeit" data-v="${k}">Doch zu Hause essen</button>`:''}
   <div class="reihe" style="margin-top:10px"><button data-a="rad" data-v="${k}" class="${x.rad?'an':''}" aria-pressed="${x.rad}">${ic('rad')}Radtag</button><button data-a="weg" data-v="${k}" class="${x.art==='weg'?'an':''}" aria-pressed="${x.art==='weg'}">Außer Haus</button></div>
   <button data-a="wahl" data-v="${k}">Schließen</button>`;
@@ -291,7 +318,8 @@ document.addEventListener('click',async ev=>{
   if(a!=='loesche')S.loeschen=false;
   if(a!=='plan')S.mischen=false;
   if(a==='tab')S.lieferAuf=false;
-  if(['tab','oeffne','aussuchen','nicht','arbeit'].includes(a))S.wahlTag=null;
+  if(!['wahl','vzurueck','morgen','schieben'].includes(a))S.verschoben=S.zurueckPlan=null;
+  if(['tab','oeffne','aussuchen','nicht','arbeit','morgen','schieben'].includes(a))S.wahlTag=null;
   if(a==='tab'){S.tab=v;S.offen=null;S.waehle=null;if(!S.busy)S.meldung='';scrollTo(0,0)}
   else if(a==='filter')S.filter=v;
   else if(a==='oeffne'){S.von={tab:S.tab,y:scrollY};if(S.tab!=='rezepte'||!S.folge.includes(v))S.folge=[...S.rezepte].sort((a,b)=>a.titel.localeCompare(b.titel,'de')).map(r=>r.id);S.tab='rezepte';S.offen=v;S.meldung='';zeichne();return scrollTo(0,0)}
@@ -301,6 +329,8 @@ document.addEventListener('click',async ev=>{
   else if(a==='aussuchen'){S.waehle=v;S.planY=scrollY;S.tab='rezepte';S.offen=null;scrollTo(0,0)}
   else if(a==='abbrechen'){S.waehle=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}
   else if(a==='nimm'){setze(S.waehle,S.offen);S.waehle=null;S.offen=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}
+  else if(a==='morgen'||a==='schieben'){verschiebe(v,a==='morgen');return scrollTo(0,0)}
+  else if(a==='vzurueck')return verschiebenZurueck();
   else if(a==='nicht'){delete S.plan.eintraege[v];delete S.plan.fest?.[v];speicherePlan()}
   else if(a==='stern'){const z=S.tab==='neu'?S.entwurf:rz(S.offen);z.sterne=z.sterne===+v?0:+v;if(S.tab!=='neu')speichereRezept(z)}
   else if(a==='blaettern')return blaettern(+v);

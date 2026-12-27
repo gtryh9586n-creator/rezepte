@@ -47,7 +47,7 @@ function wende(datei,wert,op){
 const dateiVon=op=>op.teil?'plan.json':'rezepte.json';
 function uebernimmStand(rezepte,plan){
   for(const op of offen)op.teil?plan=wende('plan.json',plan,op):rezepte=wende('rezepte.json',rezepte,op);
-  S.rezepte=rezepte;S.basis=plan.basis;S.tage=plan.tage;S.radApp=plan.radApp||[];S.einkauf=plan.einkauf||{};S.plan=plan.plan;S.geladen=true;
+  S.rezepte=rezepte;S.basis=plan.basis;S.tage=plan.tage;S.radApp=plan.radApp||[];S.einkauf=plan.einkauf||{};S.kalender=plan.kalender||null;S.plan=plan.plan;S.geladen=true;
   merke('wr-kopie',{rezepte,...plan});
 }
 const fehlertext=e=>e?.status===401?'Der Zugangsschlüssel ist ungültig oder abgelaufen.':e?.status===403||e?.status===404?'Der Schlüssel darf nicht auf rezepte-daten zugreifen.':'Keine Verbindung. Änderungen werden später übertragen.';
@@ -72,7 +72,7 @@ async function sende(){
       }
       offen=offen.filter(o=>!paket.includes(o));merke('wr-offen',offen);
     }
-    stand='';
+    stand='';planeKalender();
   }catch(e){stand=fehlertext(e);pruefeAblauf(e)}
   sendet=false;zeigeStand();
 }
@@ -80,7 +80,7 @@ function merkeOp(op){
   const gleich=o=>op.teil?o.teil===op.teil:o.id===op.id&&!o.teil;
   offen=[...offen.filter(o=>sendet||!gleich(o)),JSON.parse(JSON.stringify(op))];
   if(!merke('wr-offen',offen))S.meldung='Der Speicher des Handys ist voll.';
-  merke('wr-kopie',{rezepte:S.rezepte,basis:S.basis,tage:S.tage,plan:S.plan,radApp:S.radApp,einkauf:S.einkauf});
+  merke('wr-kopie',{rezepte:S.rezepte,basis:S.basis,tage:S.tage,plan:S.plan,radApp:S.radApp,einkauf:S.einkauf,kalender:S.kalender});
   sende();return true;
 }
 const speichereRezept=r=>merkeOp({id:r.id,wert:r});
@@ -89,7 +89,7 @@ const speichereTage=()=>merkeOp({teil:'tage',wert:S.tage});
 const speicherePlan=()=>merkeOp({teil:'plan',wert:S.plan});
 async function lade(){
   if(!token)return zeichne();
-  try{await sende();const[r,p]=await Promise.all([hole('rezepte.json'),hole('plan.json')]);uebernimmStand(r.wert,p.wert);stand=''}
+  try{await sende();const[r,p]=await Promise.all([hole('rezepte.json'),hole('plan.json')]);uebernimmStand(r.wert,p.wert);stand='';planeKalender()}
   catch(e){stand=fehlertext(e);pruefeAblauf(e)}
   if(document.activeElement?.matches('input,textarea,select'))zeigeStand();else zeichne();
 }
@@ -353,6 +353,7 @@ function vEin(){
   <label for="von">Von</label><input type="date" id="von" min="${h}"><label for="bis">Bis (leer = nur ein Tag)</label><input type="date" id="bis" min="${h}">
   <label for="was">Anlass</label><input id="was" placeholder="z. B. Besuch bei Freunden"><p><button data-a="wegneu">Eintragen</button></p>
   ${weg.map(([k,v])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span>${fmt(new Date(k+'T12:00'))} · ${esc(v)}</span><button data-a="wegx" data-v="${k}" aria-label="Entfernen">✕</button></div>`).join('')}</div>
+  ${kalenderKarte()}
   <div class="karte"><b>Verbindung</b><div style="display:grid;gap:8px;margin-top:8px"><button data-a="neuladen">Neu laden</button>${GESICHT.moeglich()?`<button data-a="gesichtein">${gesicht()?'Face ID neu einrichten':'Face ID einrichten'}</button>`:''}<button data-a="sperren">Jetzt sperren</button><button data-a="tauschen">GitHub-Schlüssel tauschen</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
 }
 function zeichne(){
@@ -411,6 +412,8 @@ document.addEventListener('click',async ev=>{
   else if(a==='loesche'){if(!S.loeschen)S.loeschen=true;else{const id=S.offen;S.loeschen=false;S.offen=null;S.rezepte=S.rezepte.filter(r=>r.id!==id);merkeOp({id,wert:null})}}
   else if(a==='plan'){if(!S.mischen&&simuliere(S.plan.eintraege).some(x=>x.art==='koch'&&!S.plan.fest?.[x.k]))S.mischen=true;else{S.mischen=false;return erstellePlan()}}
   else if(a==='neuladen')return lade();
+  else if(a==='kalneu')return kalenderEinrichten();
+  else if(a==='kalkopie')return kalenderKopieren();
   else if(a==='gesicht')return gesichtAuf();
   else if(a==='gesichtein')return GESICHT.anbieten(gesichtEin);
   else if(a==='tauschen')return SCHLUESSEL.tauschen(neuerSchluessel());
@@ -446,7 +449,7 @@ document.addEventListener('change',async e=>{
 async function oeffne(t){
   const gueltig=await SCHLUESSEL.lesen('wr-neu',t);
   wurzel=t;token=gueltig;S.meldung='';
-  const k=lies_('wr-kopie',null);if(k)uebernimmStand(k.rezepte,{basis:k.basis,tage:k.tage,plan:k.plan,radApp:k.radApp,einkauf:k.einkauf});
+  const k=lies_('wr-kopie',null);if(k)uebernimmStand(k.rezepte,{basis:k.basis,tage:k.tage,plan:k.plan,radApp:k.radApp,einkauf:k.einkauf,kalender:k.kalender});
   zeichne();lade();
 }
 /* Ein begonnener Entwurf bleibt erhalten und erscheint nach dem Entsperren wieder. */

@@ -222,7 +222,7 @@ const anfang=r=>{const c=norm(r.titel).replace(/[^a-z0-9]/g,'').charAt(0);return
 function vRezepte(){
   if(S.offen&&rz(S.offen))return vDetail(rz(S.offen));
   return `${S.waehle?`<div class="karte" style="border:1px solid var(--akzent);margin:0 0 12px"><b>Aussuchen für ${tagName(S.waehle)}</b><p style="margin:8px 0 0"><button data-a="abbrechen">Abbrechen</button></p></div>`:''}
-  <input id="suche" type="search" placeholder="Titel oder Zutat suchen" aria-label="Suchen" value="${esc(S.suche)}">
+  <div class="suchfeld"><input id="suche" type="search" placeholder="Titel oder Zutat suchen" aria-label="Suchen" value="${esc(S.suche)}"><button id="leeren" data-a="leeren" aria-label="Suche leeren" ${S.suche?'':'hidden'}>✕</button></div>
   <div class="rolle">${Object.entries(FILTER).map(([k,v])=>`<button data-a="filter" data-v="${k}" class="${S.filter===k?'an':''}">${v[0]}</button>`).join('')}</div>
   <div id="liste">${liste()}</div>`;
 }
@@ -379,12 +379,15 @@ $('#blatt').addEventListener('click',e=>{if(e.target===e.currentTarget){const r=
 
 /* ---------- Bedienung ---------- */
 const um=(l,i)=>l.includes(i)?l.filter(x=>x!==i):[...l,i];
+document.querySelectorAll('header>svg,header>div').forEach(e=>e.addEventListener('click',()=>scrollTo({top:0,behavior:'smooth'})));
 document.addEventListener('click',async ev=>{
   const b=ev.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,v=b.dataset.v;
   if(a!=='loesche')S.loeschen=false;
   if(a!=='plan')S.mischen=false;
   if(a==='tab'){S.lieferAuf=false;S.einAuf=''}
+  if(a==='tab'||a==='aussuchen'){S.suche='';S.buchstabe='';S.filter='alle'}
+  if(a==='leeren'){S.suche='';S.buchstabe='';const f=$('#suche');f.value='';b.hidden=true;$('#liste').innerHTML=liste();rolle();return f.focus()}
   if(a!=='trennfrage')S.trennFrage=false;
   if(!['wahl','vzurueck','morgen','schieben','vorziehen','ohnerest','nachholen'].includes(a))S.verschoben=S.zurueckPlan=null;
   if(['tab','oeffne','aussuchen','nicht','arbeit','morgen','schieben','vorziehen','ohnerest','nachholen'].includes(a))S.wahlTag=null;
@@ -449,7 +452,7 @@ document.addEventListener('touchend',e=>{if(!wisch)return;const t=e.changedTouch
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.dataset.f&&S.entwurf)S.entwurf[t.dataset.f]=t.value;
-  if(t.id==='suche'){S.suche=t.value;S.buchstabe='';$('#liste').innerHTML=liste()}
+  if(t.id==='suche'){S.suche=t.value;S.buchstabe='';$('#leeren').hidden=!t.value;$('#liste').innerHTML=liste()}
 });
 document.addEventListener('change',async e=>{
   const t=e.target;

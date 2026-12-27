@@ -48,7 +48,7 @@ button,.knopf{background:transparent}button.haupt{background:var(--tief)}
 button.an{background:var(--text);border-color:var(--text);color:var(--bg)}
 nav button.an{background:none;color:var(--hell)}
 header{min-height:44px}header>div{flex:1;min-width:0}
-#gear{width:44px;padding:0;border:0;color:var(--neben);flex:none}#gear.an{background:none;color:var(--hell)}#gear[hidden]{display:none}
+#gear{width:44px;padding:0;border:0;color:var(--neben);flex:none}#gear.an{background:none;color:var(--hell)}#gear[hidden]{display:none}#plus{width:44px;padding:0;color:var(--hell);flex:none}#plus[hidden]{display:none}
 .kopfzahl{margin-top:20px}.kopfzahl b{display:block;font-size:26px;line-height:1.2}
 .liste{background:var(--karte);border-radius:16px;margin-top:10px;overflow:hidden}
 .liste>*+*{border-top:1px solid var(--rahmen)}
@@ -75,9 +75,10 @@ dialog::backdrop{background:#000a}dialog>button{width:100%;margin-top:10px}dialo
 .joghurt button:not(:first-child){width:44px;padding:0;font-size:22px;border:1px solid var(--rahmen);border-radius:10px;flex:none}.anzahl{min-width:28px;text-align:center;font-weight:600}
 .liefertag{flex-direction:column;gap:0;min-height:52px;line-height:1.25}.liefertag b{font-size:16px}
 .liste em{color:var(--hell)}
+.liste.einst>.inhalt{display:block;padding:12px 16px 16px}.einst>.inhalt label:first-child{margin-top:0}.einst>button[aria-expanded=true] .pfeil{transform:rotate(90deg)}
 </style></head><body>
 <div class="wrap">
-<header><svg width="40" height="40" viewBox="0 0 64 64" fill="none" stroke="#E5484D" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Rhodesian Ridgeback"><path d="M14 60C18 46 18 36 20 28C22 16 30 10 39 11C44 12 46 16 48 20L59 25C62 26 62 32 58 34L47 36C44 40 40 42 38 46C37 52 40 56 42 60"/><path d="M28 17C22 20 21 31 25 38C31 36 35 27 34 18Z"/><circle cx="43" cy="22" r="1.4" fill="#E5484D"/></svg><div><h1 id="titel">Rezepte</h1><div class="neben" id="sync">Lade …</div></div><button id="gear" data-a="tab" data-v="ein" aria-label="Einstellungen" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM19 12a7 7 0 0 0-.1-1.300l2-1.500-2-3.400-2.300 1a7 7 0 0 0-2.200-1.300L14 3h-4l-.4 2.500a7 7 0 0 0-2.200 1.300l-2.300-1-2 3.400 2 1.500a7 7 0 0 0 0 2.600l-2 1.500 2 3.400 2.300-1a7 7 0 0 0 2.200 1.300L10 21h4l.4-2.500a7 7 0 0 0 2.200-1.300l2.300 1 2-3.400-2-1.500a7 7 0 0 0 .1-1.300z"/></svg></button></header>
+<header><svg width="40" height="40" viewBox="0 0 64 64" fill="none" stroke="#E5484D" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Rhodesian Ridgeback"><path d="M14 60C18 46 18 36 20 28C22 16 30 10 39 11C44 12 46 16 48 20L59 25C62 26 62 32 58 34L47 36C44 40 40 42 38 46C37 52 40 56 42 60"/><path d="M28 17C22 20 21 31 25 38C31 36 35 27 34 18Z"/><circle cx="43" cy="22" r="1.4" fill="#E5484D"/></svg><div><h1 id="titel">Rezepte</h1><div class="neben" id="sync">Lade …</div></div><button id="plus" data-a="hinzu" aria-label="Neues Rezept" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="gear" data-a="tab" data-v="ein" aria-label="Einstellungen" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM19 12a7 7 0 0 0-.1-1.300l2-1.500-2-3.400-2.300 1a7 7 0 0 0-2.200-1.300L14 3h-4l-.4 2.500a7 7 0 0 0-2.200 1.300l-2.300-1-2 3.400 2 1.500a7 7 0 0 0 0 2.600l-2 1.500 2 3.400 2.300-1a7 7 0 0 0 2.200 1.300L10 21h4l.4-2.500a7 7 0 0 0 2.200-1.300l2.300 1 2-3.400-2-1.500a7 7 0 0 0 .1-1.300z"/></svg></button></header>
 <main id="main"></main>
 <dialog id="blatt"></dialog>
 </div>

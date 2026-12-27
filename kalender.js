@@ -51,6 +51,6 @@ async function kalenderKopieren(){
 }
 function kalenderKarte(){
   const f=S.kalenderFehler?`<div class="neben warn" style="margin-top:8px">${esc(S.kalenderFehler)}</div>`:'';
-  if(!S.kalender)return `<div class="karte"><b>Kalender-Abo</b><div class="neben">Deine Gerichte als eigener Kalender. Einmalig nötig: bei GitHub deinem Schlüssel unter „Account permissions“ das Recht „Gists: Read and write“ geben.</div>${f}<p><button class="haupt" data-a="kalneu" style="width:100%">Kalender-Abo einrichten</button></p></div>`;
-  return `<div class="karte"><b>Kalender-Abo</b><div class="neben">Aktualisiert sich, wenn du die App nutzt. Wer den Link kennt, sieht deine Gerichte.</div>${f}<div style="display:grid;gap:8px;margin-top:8px"><a class="knopf" href="${esc(S.kalender.url.replace(/^https:/,'webcal:'))}" style="text-decoration:none">Im Kalender abonnieren</a><button data-a="kalkopie">Link kopieren</button></div></div>`;
+  if(!S.kalender)return `<div class="neben">Deine Gerichte als eigener Kalender. Einmalig nötig: bei GitHub deinem Schlüssel unter „Account permissions“ das Recht „Gists: Read and write“ geben.</div>${f}<p><button class="haupt" data-a="kalneu" style="width:100%">Kalender-Abo einrichten</button></p>`;
+  return `<div class="neben">Aktualisiert sich, wenn du die App nutzt. Wer den Link kennt, sieht deine Gerichte.</div>${f}<div style="display:grid;gap:8px;margin-top:8px"><a class="knopf" href="${esc(S.kalender.url.replace(/^https:/,'webcal:'))}" style="text-decoration:none">Im Kalender abonnieren</a><button data-a="kalkopie">Link kopieren</button></div>`;
 }

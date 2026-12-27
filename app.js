@@ -224,8 +224,7 @@ function vRezepte(){
   return `${S.waehle?`<div class="karte" style="border:1px solid var(--akzent);margin:0 0 12px"><b>Aussuchen für ${tagName(S.waehle)}</b><p style="margin:8px 0 0"><button data-a="abbrechen">Abbrechen</button></p></div>`:''}
   <input id="suche" type="search" placeholder="Titel oder Zutat suchen" aria-label="Suchen" value="${esc(S.suche)}">
   <div class="rolle">${Object.entries(FILTER).map(([k,v])=>`<button data-a="filter" data-v="${k}" class="${S.filter===k?'an':''}">${v[0]}</button>`).join('')}</div>
-  <div id="liste">${liste()}</div>
-  ${S.waehle?'':`<button class="haupt" data-a="tab" data-v="neu" style="width:100%;margin-top:16px">${ic('plus')}Neues Rezept</button>`}`;
+  <div id="liste">${liste()}</div>`;
 }
 function liste(){
   if(!bereit())return '';
@@ -341,22 +340,29 @@ function vVerbinden(){
     ${pw('pw','Neues Passwort (mindestens 10 Zeichen)','new-password')}${pw('pw2','Passwort wiederholen','new-password')}
     <p><button class="haupt" type="submit" style="width:100%">Speichern</button></p></form>`;
 }
+/* Eine Zeile je Thema; antippen klappt sie auf. */
+function abschnitt(k,titel,kurz,inhalt){
+  const auf=S.einAuf===k;
+  return `<div class="liste einst"><button data-a="einauf" data-v="${k}" aria-expanded="${auf}"><span class="mitte"><b>${titel}</b><small class="neben">${kurz}</small></span>${ic('pfeil','pfeil')}</button>${auf?`<div class="inhalt">${inhalt}</div>`:''}</div>`;
+}
 function vEin(){
   if(!bereit())return '';
-  const reihe=(a,l)=>`<div class="tage">${WT.map((n,i)=>`<button data-a="${a}" data-v="${i}" class="${l.includes(i)?'an':''}" aria-pressed="${l.includes(i)}">${n}</button>`).join('')}</div>`;
   const h=iso(new Date()),weg=Object.entries(S.tage.weg).filter(([k])=>k>=h).sort();
   const rad=[...new Set([...(S.radApp||[]),...Object.keys(S.tage.rad)])].filter(k=>k>=h&&istRad(new Date(k+'T12:00'))).sort();
-  return `<div class="karte"><b>Kochtage</b><div class="neben">An diesen Tagen darf der Plan Kochen vorsehen.</div><p></p>${reihe('koch',S.basis.kochtage)}</div>
-  <div class="karte"><b>Radtage</b><div class="neben">Kommen automatisch aus deiner Fitness-App.</div>${rad.length?`<p><button data-a="radauf" aria-expanded="${!!S.radAuf}" style="width:100%">${S.radAuf?'Radtage ausblenden':'Alle Radtage anzeigen ('+rad.length+')'}</button></p>${S.radAuf?rad.map(k=>`<div style="margin-top:4px">${tagName(k)}</div>`).join(''):''}`:'<div style="margin-top:4px">Zurzeit keine eingetragen.</div>'}</div>
-  <div class="karte"><b>Rezepte für den Essensplan</b><div class="reihe" style="margin-top:8px">${[['1','Nur Weight Watchers'],['','Alle Rezepte']].map(([v,t])=>`<button data-a="nurww" data-v="${v}" class="${nurWW()===!!v?'an':''}" aria-pressed="${nurWW()===!!v}">${t}</button>`).join('')}</div><div class="neben">Gilt für neue Vorschläge. Selbst aussuchen kannst du immer alles.</div></div>
-  <div class="karte"><b>Planzeitraum</b><div class="reihe" style="margin-top:8px">${[1,2,3,4].map(n=>`<button style="padding:0;white-space:nowrap" data-a="wochen" data-v="${n}" class="${S.basis.wochen===n?'an':''}">${n}&nbsp;Wo.</button>`).join('')}</div></div>
-  <div class="karte"><b>Außer Haus</b><div class="neben">Diese Tage werden nicht verplant.</div>
-  <label for="von">Von</label><input type="date" id="von" min="${h}"><label for="bis">Bis (leer = nur ein Tag)</label><input type="date" id="bis" min="${h}">
-  <label for="was">Anlass</label><input id="was" placeholder="z. B. Besuch bei Freunden"><p><button data-a="wegneu">Eintragen</button></p>
-  ${weg.length?`<button data-a="wegauf" aria-expanded="${!!S.wegAuf}" style="width:100%">${S.wegAuf?'Termine ausblenden':'Alle Termine anzeigen ('+weg.length+')'}</button>`:''}
-  ${S.wegAuf?weg.map(([k,v])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span>${fmt(new Date(k+'T12:00'))} · ${esc(v)}</span><button data-a="wegx" data-v="${k}" aria-label="Entfernen">✕</button></div>`).join(''):''}</div>
-  ${kalenderKarte()}
-  <div class="karte"><b>Verbindung</b><div style="display:grid;gap:8px;margin-top:8px"><button data-a="neuladen">Neu laden</button>${GESICHT.moeglich()?`<button data-a="gesichtein">${gesicht()?'Face ID neu einrichten':'Face ID einrichten'}</button>`:''}<button data-a="sperren">Jetzt sperren</button><button data-a="tauschen">GitHub-Schlüssel tauschen</button><button data-a="trennen">Schlüssel entfernen</button></div></div>`;
+  const wahl=(a,paare,an)=>`<div class="reihe" style="margin-top:8px">${paare.map(([v,t])=>`<button style="padding:0 4px" data-a="${a}" data-v="${v}" class="${an(v)?'an':''}" aria-pressed="${an(v)}">${t}</button>`).join('')}</div>`;
+  const kochen=`<label>Kochtage</label><div class="tage">${WT.map((n,i)=>`<button data-a="koch" data-v="${i}" class="${S.basis.kochtage.includes(i)?'an':''}" aria-pressed="${S.basis.kochtage.includes(i)}">${n}</button>`).join('')}</div>
+    <label>Vorschläge aus</label>${wahl('nurww',[['1','Weight Watchers'],['','Allen Rezepten']],v=>nurWW()===!!v)}
+    <label>Planen für</label>${wahl('wochen',[1,2,3,4].map(n=>[n,n+'&nbsp;Wo.']),v=>S.basis.wochen===v)}`;
+  const ausser=`<label for="von">Von</label><input type="date" id="von" min="${h}"><label for="bis">Bis (leer = nur ein Tag)</label><input type="date" id="bis" min="${h}">
+    <label for="was">Anlass</label><input id="was" placeholder="z. B. Besuch bei Freunden"><p><button class="haupt" data-a="wegneu" style="width:100%">Eintragen</button></p>
+    ${weg.map(([k,v])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span>${fmt(new Date(k+'T12:00'))} · ${esc(v)}</span><button data-a="wegx" data-v="${k}" aria-label="Entfernen">✕</button></div>`).join('')}`;
+  const sicher=`<div style="display:grid;gap:8px">${GESICHT.moeglich()?`<button data-a="gesichtein">${gesicht()?'Face ID neu einrichten':'Face ID einrichten'}</button>`:''}<button data-a="sperren">Jetzt sperren</button><button data-a="neuladen">Daten neu laden</button></div>
+    <div class="neben" style="margin-top:16px">Nur nötig, wenn dein GitHub-Schlüssel abläuft oder du das Gerät abgibst.</div><div style="display:grid;gap:8px;margin-top:8px"><button data-a="tauschen">GitHub-Schlüssel tauschen</button><button data-a="trennfrage">${S.trennFrage?'Wirklich entfernen?':'Schlüssel entfernen'}</button></div>`;
+  return abschnitt('kochen','Kochen',`${WT.filter((n,i)=>S.basis.kochtage.includes(i)).join(', ')||'Keine Kochtage'} · ${nurWW()?'Weight Watchers':'Alle Rezepte'} · ${S.basis.wochen} Wo.`,kochen)
+    +abschnitt('weg','Außer Haus',weg.length?`${weg.length} ${weg.length===1?'Termin':'Termine'}`:'Keine Termine',ausser)
+    +abschnitt('rad','Radtage',rad.length?`${rad.length} eingetragen`:'Keine eingetragen',`<div class="neben">Kommen automatisch aus deiner Fitness-App.</div>${rad.map(k=>`<div style="margin-top:4px">${tagName(k)}</div>`).join('')}`)
+    +abschnitt('kalender','Kalender-Abo',S.kalenderFehler?'Bitte prüfen':S.kalender?'Eingerichtet':'Noch nicht eingerichtet',kalenderKarte())
+    +abschnitt('sicher','Sicherheit',gesicht()?'Face ID ist an':'Passwort, Schlüssel',sicher);
 }
 function zeichne(){
   const T={rezepte:['Rezepte',vRezepte,'buch'],plan:['Essensplan',vPlan,'plan'],einkauf:['Einkauf',vEinkauf,'korb'],neu:[S.entwurf?.id?'Rezept bearbeiten':'Neues Rezept',vNeu],ein:['Einstellungen',vEin]};
@@ -365,7 +371,7 @@ function zeichne(){
   $('#main').innerHTML=(S.meldung?`<div class="status" role="status" style="margin:0 0 12px">${esc(S.meldung)}</div>`:'')+(token?T[S.tab][1]():vVerbinden());
   const aktiv=S.tab==='neu'?'rezepte':S.tab;
   $('#nav').innerHTML=token?Object.entries(T).filter(([,v])=>v[2]).map(([k,v])=>`<button data-a="tab" data-v="${k}" class="${aktiv===k?'an':''}" ${aktiv===k?'aria-current="page"':''}>${ic(v[2])}${v[0]}</button>`).join(''):'';
-  $('#nav').style.display=token?'':'none';$('#gear').hidden=!token;$('#gear').className=S.tab==='ein'?'an':'';
+  $('#nav').style.display=token?'':'none';$('#gear').hidden=!token;$('#gear').className=S.tab==='ein'?'an':'';$('#plus').hidden=!token||!S.geladen||S.tab!=='rezepte'||!!S.offen||!!S.waehle;
   rolle();zeigeBlatt();
 }
 $('#blatt').addEventListener('close',()=>{if(!$('#blatt').open)S.wahlTag=null});
@@ -378,9 +384,11 @@ document.addEventListener('click',async ev=>{
   const a=b.dataset.a,v=b.dataset.v;
   if(a!=='loesche')S.loeschen=false;
   if(a!=='plan')S.mischen=false;
-  if(a==='tab'){S.lieferAuf=false;S.wegAuf=S.radAuf=false}
+  if(a==='tab'){S.lieferAuf=false;S.einAuf=''}
+  if(a!=='trennfrage')S.trennFrage=false;
   if(!['wahl','vzurueck','morgen','schieben','vorziehen','ohnerest','nachholen'].includes(a))S.verschoben=S.zurueckPlan=null;
   if(['tab','oeffne','aussuchen','nicht','arbeit','morgen','schieben','vorziehen','ohnerest','nachholen'].includes(a))S.wahlTag=null;
+  if(a==='hinzu'){S.entwurf={titel:'',portionen:'',dauer:'',zutaten:'',schritte:'',notiz:'',reichtTage:2,sterne:0,bild:null};S.meldung='';S.tab='neu';zeichne();return scrollTo(0,0)}
   if(a==='tab'){S.tab=v;S.offen=null;S.waehle=null;if(!S.busy)S.meldung='';scrollTo(0,0)}
   else if(a==='filter')S.filter=v;
   else if(a==='oeffne'){S.von={tab:S.tab,y:scrollY};if(S.tab!=='rezepte'||!S.folge.includes(v))S.folge=[...S.rezepte].sort((a,b)=>a.titel.localeCompare(b.titel,'de')).map(r=>r.id);S.tab='rezepte';S.offen=v;S.meldung='';zeichne();return scrollTo(0,0)}
@@ -420,7 +428,8 @@ document.addEventListener('click',async ev=>{
   else if(a==='gesichtein')return GESICHT.anbieten(gesichtEin);
   else if(a==='tauschen')return SCHLUESSEL.tauschen(neuerSchluessel());
   else if(a==='sperren')return sperre();
-  else if(a==='trennen'){GESICHT.weg();SCHLUESSEL.zu();wurzel=token='';offen=[];S.geladen=false;S.rezepte=[];S.tab='rezepte';['wr-token','wr-neu','wr-tresor','wr-gesicht','wr-kopie','wr-offen'].forEach(k=>localStorage.removeItem(k))}
+  else if(a==='trennfrage'&&!S.trennFrage)S.trennFrage=true;
+  else if(a==='trennen'||a==='trennfrage'){S.trennFrage=false;GESICHT.weg();SCHLUESSEL.zu();wurzel=token='';offen=[];S.geladen=false;S.rezepte=[];S.tab='rezepte';['wr-token','wr-neu','wr-tresor','wr-gesicht','wr-kopie','wr-offen'].forEach(k=>localStorage.removeItem(k))}
   else if(a==='wahl')S.wahlTag=S.wahlTag===v?null:v;
   else if(a==='rad')ausfall(v,()=>{S.tage.rad[v]=!istRad(new Date(v+'T12:00'));speichereTage()});
   else if(a==='weg')ausfall(v,()=>{v in S.tage.weg?delete S.tage.weg[v]:S.tage.weg[v]='Unterwegs';speichereTage()});
@@ -429,8 +438,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='wochen'){S.basis.wochen=+v;speichereBasis()}
   else if(a==='wegneu'){const von=$('#von').value,bis=$('#bis').value||von;if(!von||bis<von){S.meldung='Bitte wähle ein gültiges Datum.';return zeichne()}
     const was=$('#was').value.trim()||'Unterwegs';const vorher=merkeStand();for(let d=new Date(von+'T12:00'),n=0;iso(d)<=bis&&n<90;d.setDate(d.getDate()+1),n++){const k=iso(d);ausfall(k,()=>{S.tage.weg[k]=was;speichereTage()})}if(S.verschoben)S.zurueckPlan=vorher;S.meldung=''}
-  else if(a==='wegauf')S.wegAuf=!S.wegAuf;
-  else if(a==='radauf')S.radAuf=!S.radAuf;
+  else if(a==='einauf')S.einAuf=S.einAuf===v?'':v;
   else if(a==='wegx'){delete S.tage.weg[v];speichereTage()}
   zeichne();
 });

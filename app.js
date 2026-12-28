@@ -169,6 +169,19 @@ function verschiebe(k,morgen){
   }
   const titel=umlegen(alt,neu);fertig(vorher,`${titel} ist jetzt am ${tagName(neu[0])}`);
 }
+/* Früher kochen: nur möglich, wenn der Vortag frei ist. alle = auch jedes folgende Gericht rückt einen Tag vor. */
+const minusEins=k=>{const d=new Date(k+'T12:00');d.setDate(d.getDate()-1);return iso(d)};
+const kochbar=k=>frei(k)&&!S.tage.arbeit?.[k];
+const frueherFrei=k=>{const v=minusEins(k);return v>=iso(new Date())&&!S.plan.eintraege[v]&&kochbar(v)};
+function frueher(k,alle){
+  if(!frueherFrei(k))return;
+  const vorher=merkeStand(),alt=alle?Object.keys(S.plan.eintraege).filter(x=>x>=k).sort():[k],neu=[];
+  alt.forEach((x,i)=>{
+    let z=minusEins(x);while(!kochbar(z)&&z>(neu[i-1]||''))z=minusEins(z);
+    neu.push(z>(neu[i-1]||'')&&kochbar(z)?z:x);
+  });
+  const titel=umlegen(alt,neu);fertig(vorher,`${titel} kochst du jetzt am ${tagName(neu[0])}${alle&&alt.length>1?', die folgenden Gerichte sind mit vorgerückt':''}`);
+}
 function vorziehen(k){
   const von=naechstes(k);if(!von)return;
   const vorher=merkeStand(),titel=umlegen([von],[k]);fertig(vorher,`${titel} kochst du jetzt am ${tagName(k)}`);
@@ -315,6 +328,7 @@ function tagBlatt(k){
   ${x.art==='weg'||x.rad?'':`<button class="${x.r?'':'haupt'}" data-a="aussuchen" data-v="${k}">${x.art==='koch'?'Anderes Rezept aussuchen':'Rezept aussuchen'}</button>`}
   ${x.art==='koch'?`<button data-a="morgen" data-v="${k}">${z.h?'Erst morgen kochen':'Einen Tag später kochen'}</button>
   <button data-a="schieben" data-v="${k}">Auf nächsten Kochtag, alles rückt nach</button>
+  ${frueherFrei(k)?`<button data-a="frueher" data-v="${k}">Einen Tag früher kochen</button>${naechstes(k)?`<button data-a="allefrueher" data-v="${k}">Ab hier alles einen Tag früher</button>`:''}`:''}
   <button data-a="nicht" data-v="${k}">Gericht streichen</button>`:''}
   ${x.art==='rest'?`<button data-a="ohnerest" data-v="${k}|${esc(x.r.id)}">Rest einfrieren: ${esc(x.r.titel)}</button>`:''}${x.raus.map(r=>`<button data-a="ohnerest" data-v="${k}|${esc(r.id)}">Doch essen: ${esc(r.titel)}</button>`).join('')}
   ${x.art!=='koch'&&x.art!=='weg'&&!x.rad&&naechstes(k)?`<button data-a="vorziehen" data-v="${k}">${z.h?'Heute':'An diesem Tag'} kochen: ${esc(rz(S.plan.eintraege[naechstes(k)]).titel)}</button>`:''}
@@ -389,8 +403,8 @@ document.addEventListener('click',async ev=>{
   if(a==='tab'||a==='aussuchen'){S.suche='';S.buchstabe='';S.filter='alle'}
   if(a==='leeren'){S.suche='';S.buchstabe='';const f=$('#suche');f.value='';b.hidden=true;$('#liste').innerHTML=liste();rolle();return f.focus()}
   if(a!=='trennfrage')S.trennFrage=false;
-  if(!['wahl','vzurueck','morgen','schieben','vorziehen','ohnerest','nachholen'].includes(a))S.verschoben=S.zurueckPlan=null;
-  if(['tab','oeffne','aussuchen','nicht','arbeit','morgen','schieben','vorziehen','ohnerest','nachholen'].includes(a))S.wahlTag=null;
+  if(!['wahl','vzurueck','morgen','schieben','vorziehen','ohnerest','nachholen','frueher','allefrueher'].includes(a))S.verschoben=S.zurueckPlan=null;
+  if(['tab','oeffne','aussuchen','nicht','arbeit','morgen','schieben','vorziehen','ohnerest','nachholen','frueher','allefrueher'].includes(a))S.wahlTag=null;
   if(a==='hinzu'){S.entwurf={titel:'',portionen:'',dauer:'',zutaten:'',schritte:'',notiz:'',reichtTage:2,sterne:0,bild:null};S.meldung='';S.tab='neu';zeichne();return scrollTo(0,0)}
   if(a==='tab'){S.tab=v;S.offen=null;S.waehle=null;if(!S.busy)S.meldung='';scrollTo(0,0)}
   else if(a==='filter')S.filter=v;
@@ -402,6 +416,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='abbrechen'){S.waehle=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}
   else if(a==='nimm'){setze(S.waehle,S.offen);S.waehle=null;S.offen=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}
   else if(a==='morgen'||a==='schieben'){verschiebe(v,a==='morgen');return scrollTo(0,0)}
+  else if(a==='frueher'||a==='allefrueher'){frueher(v,a==='allefrueher');return scrollTo(0,0)}
   else if(a==='vorziehen'){vorziehen(v);return scrollTo(0,0)}
   else if(a==='ohnerest'){restStreichen(v);return scrollTo(0,0)}
   else if(a==='nachholen'){restNachholen(v);return scrollTo(0,0)}

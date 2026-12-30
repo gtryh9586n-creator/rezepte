@@ -230,17 +230,22 @@ function verschiebenZurueck(){
 /* ---------- Ansichten ---------- */
 const sterne=n=>n?`<span class="sterne" aria-label="${n} von 5 Sternen">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`:'<span class="neben">Noch nicht gekocht</span>';
 const bild=()=>'';
-const FILTER={alle:['Alle',()=>1],haupt:['Hauptgerichte',r=>r.imPlan!==false],s5:['5 Sterne',r=>r.sterne===5],s4:['4 Sterne',r=>r.sterne===4],s3:['3 Sterne',r=>r.sterne===3],neu:['Nie gekocht',r=>!r.sterne]};
+const KATEGORIE={haupt:'Hauptgericht',fruehstueck:'Frühstück',dessert:'Dessert & Kuchen',snack:'Snack & Vorspeise',beilage:'Beilage & Soße',getraenk:'Getränk'};
+const art=r=>KATEGORIE[r.art]?r.art:'haupt';
+const ARTFILTER={haupt:'Hauptgerichte',fruehstueck:'Frühstück',dessert:'Dessert & Kuchen',snack:'Snacks & Vorspeisen',beilage:'Beilagen & Soßen',getraenk:'Getränke'};
+const FILTER={alle:['Alle',()=>1],s5:['5 Sterne',r=>r.sterne===5],s4:['4 Sterne',r=>r.sterne===4],s3:['3 Sterne',r=>r.sterne===3],neu:['Nie gekocht',r=>!r.sterne]};
 const an=k=>k==='alle'?!S.filter.length:S.filter.includes(k);
-/* Bewertungen ergänzen sich (5 oder 4 Sterne), Hauptgerichte schränkt zusätzlich ein. */
-const passt=r=>{const st=S.filter.filter(k=>k!=='haupt');return (!S.filter.includes('haupt')||FILTER.haupt[1](r))&&(!st.length||st.some(k=>FILTER[k][1](r)))};
+/* Kategorien ergänzen sich, Bewertungen ergänzen sich; zwischen beiden Gruppen gilt UND. */
+const passt=r=>{const a=S.filter.filter(k=>ARTFILTER[k]),st=S.filter.filter(k=>FILTER[k]);return (!a.length||a.includes(art(r)))&&(!st.length||st.some(k=>FILTER[k][1](r)))};
+const chip=(k,t)=>`<button data-a="filter" data-v="${k}" class="${an(k)?'an':''}" aria-pressed="${an(k)}">${t}</button>`;
 const norm=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const anfang=r=>{const c=norm(r.titel).replace(/[^a-z0-9]/g,'').charAt(0);return /[a-z]/.test(c)?c.toUpperCase():'#'};
 function vRezepte(){
   if(S.offen&&rz(S.offen))return vDetail(rz(S.offen));
   return `${S.waehle?`<div class="karte" style="border:1px solid var(--akzent);margin:0 0 12px"><b>Aussuchen für ${tagName(S.waehle)}</b><p style="margin:8px 0 0"><button data-a="abbrechen">Abbrechen</button></p></div>`:''}
   <div class="suchfeld"><input id="suche" type="search" placeholder="Titel oder Zutat suchen" aria-label="Suchen" value="${esc(S.suche)}"><button id="leeren" data-a="leeren" aria-label="Suche leeren" ${S.suche?'':'hidden'}>✕</button></div>
-  <div class="rolle">${Object.entries(FILTER).map(([k,v])=>`<button data-a="filter" data-v="${k}" class="${an(k)?'an':''}" aria-pressed="${an(k)}">${v[0]}</button>`).join('')}</div>
+  <div class="rolle" role="group" aria-label="Bewertung">${Object.entries(FILTER).map(([k,v])=>chip(k,v[0])).join('')}</div>
+  <div class="rolle" role="group" aria-label="Kategorie">${Object.entries(ARTFILTER).map(([k,v])=>chip(k,v)).join('')}</div>
   <div id="liste">${liste()}</div>`;
 }
 function liste(){
@@ -253,7 +258,7 @@ function liste(){
   const l=wahl?alle.filter(r=>anfang(r)===wahl):alle;
   S.folge=l.map(r=>r.id);
   return `<div class="rolle eng" role="group" aria-label="Nach Buchstabe">${['',...buchstaben].map(b=>`<button data-a="abc" data-v="${b}" class="${wahl===b?'an':''}">${b||'A–Z'}</button>`).join('')}</div>
-  <p class="neben" style="margin:12px 0 0">${l.length} ${l.length===1?'Rezept':'Rezepte'}</p>`+(l.length?`<div class="liste">${l.map(r=>`<button data-a="oeffne" data-v="${esc(r.id)}"><span class="mitte"><b>${esc(r.titel)}</b><small class="neben">${r.sterne?sterne(r.sterne)+' · ':'Nie gekocht · '}${r.reichtTage} ${r.reichtTage>1?'Tage':'Tag'}${r.dauer?' · '+esc(r.dauer)+' Min.':''}</small></span>${ic('pfeil','pfeil')}</button>`).join('')}</div>`:'<p class="neben">Nichts gefunden.</p>');
+  <p class="neben" style="margin:12px 0 0">${l.length} ${l.length===1?'Rezept':'Rezepte'}</p>`+(l.length?`<div class="liste">${l.map(r=>`<button data-a="oeffne" data-v="${esc(r.id)}"><span class="mitte"><b>${esc(r.titel)}</b><small class="neben">${KATEGORIE[art(r)]} · ${r.sterne?sterne(r.sterne)+' · ':'Nie gekocht · '}${r.reichtTage} ${r.reichtTage>1?'Tage':'Tag'}${r.dauer?' · '+esc(r.dauer)+' Min.':''}</small></span>${ic('pfeil','pfeil')}</button>`).join('')}</div>`:'<p class="neben">Nichts gefunden.</p>');
 }
 const wahlSterne=n=>`<div class="wahl" role="group" aria-label="Bewertung">${[1,2,3,4,5].map(i=>`<button data-a="stern" data-v="${i}" class="${i<=n?'voll':''}" aria-label="${i} Sterne">★</button>`).join('')}</div><div class="neben">${n?'Erneut auf denselben Stern tippen entfernt die Bewertung.':'Noch nie gekocht – keine Bewertung.'}</div>`;
 const zeilen=t=>String(t||'').split('\n').map(s=>s.trim()).filter(Boolean).map(s=>`<li>${esc(s)}</li>`).join('');
@@ -272,7 +277,7 @@ function blaetterLeiste(r){
   return `<div class="reihe blaettern"><button data-a="blaettern" data-v="-1" ${i>0?'':'disabled'}>‹ Voriges</button><span class="neben">${i<0?'':(i+1)+' von '+n}</span><button data-a="blaettern" data-v="1" ${i>=0&&i<n-1?'':'disabled'}>Nächstes ›</button></div>`;
 }
 function vDetail(r){const pos=S.folge.indexOf(r.id),n=S.folge.length;return `<div class="oben blaettern" style="margin:0"><button data-a="zurueck">‹ Zurück</button><span class="neben">${pos<0?'':(pos+1)+' von '+n}</span><button data-a="blaettern" data-v="-1" aria-label="Voriges Rezept" ${pos>0?'':'disabled'}>‹</button><button data-a="blaettern" data-v="1" aria-label="Nächstes Rezept" ${pos>=0&&pos<n-1?'':'disabled'}>›</button></div>
-  <div class="karte"><h2 style="margin-top:8px;font-size:22px">${esc(r.titel)}</h2><div class="neben">${[r.portionen&&esc(r.portionen)+' Portionen',r.dauer&&esc(r.dauer)+' Min.',`reicht ${r.reichtTage} Tage`.replace('1 Tage','1 Tag')].filter(Boolean).join(' · ')}</div>${planWahl(r)}</div>
+  <div class="karte"><h2 style="margin-top:8px;font-size:22px">${esc(r.titel)}</h2><div class="neben">${[r.portionen&&esc(r.portionen)+' Portionen',r.dauer&&esc(r.dauer)+' Min.',`reicht ${r.reichtTage} Tage`.replace('1 Tage','1 Tag')].filter(Boolean).join(' · ')}</div><label for="art">Kategorie</label><select id="art">${Object.entries(KATEGORIE).map(([k,v])=>`<option value="${k}" ${art(r)===k?'selected':''}>${v}</option>`).join('')}</select>${planWahl(r)}</div>
   <div class="karte"><b>Zutaten</b><ul>${zeilen(r.zutaten)}</ul></div>
   <div class="karte"><b>Zubereitung</b><ol>${zeilen(r.schritte)}</ol></div>
   ${r.notiz?`<div class="karte"><b>Notiz</b><div>${esc(r.notiz)}</div></div>`:''}
@@ -498,6 +503,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',async e=>{
   const t=e.target;
   if(t.id==='gramm'){const g=parseInt(t.value);S.einkauf={...S.einkauf};g>0?S.einkauf.gramm=g:delete S.einkauf.gramm;speichereEinkauf();return zeichne()}
+  if(t.id==='art'){const z=rz(S.offen);z.art=t.value;z.imPlan=t.value==='haupt';speichereRezept(z);return zeichne()}
   if(t.id==='intag'&&t.value){setze(t.value,S.offen);S.meldung='Eingeplant am '+tagName(t.value)+'.';zeichne();return scrollTo(0,0)}
 });
 

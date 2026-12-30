@@ -4,7 +4,7 @@ const IC={pfeil:'M9 5l7 7-7 7',haken:'M5 12l5 5 9-10',korb:'M4 9h16l-2 11H6zM8 9
 const ic=(n,k='')=>`<svg class="ic ${k}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 const WT=['Mo','Di','Mi','Do','Fr','Sa','So'];
 
-const S={folge:[],tab:'rezepte',filter:'alle',suche:'',offen:null,entwurf:null,rezepte:[],basis:{kochtage:[0,2,6],radtage:[],wochen:2},tage:{weg:{},rad:{}},plan:{eintraege:{}},geladen:false,meldung:'',busy:false,buchstabe:'',waehle:null,von:null,mischen:false,loeschen:false,wahlTag:null};
+const S={folge:[],tab:'rezepte',filter:[],suche:'',offen:null,entwurf:null,rezepte:[],basis:{kochtage:[0,2,6],radtage:[],wochen:2},tage:{weg:{},rad:{}},plan:{eintraege:{}},geladen:false,meldung:'',busy:false,buchstabe:'',waehle:null,von:null,mischen:false,loeschen:false,wahlTag:null};
 
 /* ---------- Daten: privates GitHub-Repository ---------- */
 const API='https://api.github.com/repos/gtryh9586n-creator/rezepte-daten/contents/';
@@ -231,20 +231,23 @@ function verschiebenZurueck(){
 const sterne=n=>n?`<span class="sterne" aria-label="${n} von 5 Sternen">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`:'<span class="neben">Noch nicht gekocht</span>';
 const bild=()=>'';
 const FILTER={alle:['Alle',()=>1],haupt:['Hauptgerichte',r=>r.imPlan!==false],s5:['5 Sterne',r=>r.sterne===5],s4:['4 Sterne',r=>r.sterne===4],s3:['3 Sterne',r=>r.sterne===3],neu:['Nie gekocht',r=>!r.sterne]};
+const an=k=>k==='alle'?!S.filter.length:S.filter.includes(k);
+/* Bewertungen ergänzen sich (5 oder 4 Sterne), Hauptgerichte schränkt zusätzlich ein. */
+const passt=r=>{const st=S.filter.filter(k=>k!=='haupt');return (!S.filter.includes('haupt')||FILTER.haupt[1](r))&&(!st.length||st.some(k=>FILTER[k][1](r)))};
 const norm=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const anfang=r=>{const c=norm(r.titel).replace(/[^a-z0-9]/g,'').charAt(0);return /[a-z]/.test(c)?c.toUpperCase():'#'};
 function vRezepte(){
   if(S.offen&&rz(S.offen))return vDetail(rz(S.offen));
   return `${S.waehle?`<div class="karte" style="border:1px solid var(--akzent);margin:0 0 12px"><b>Aussuchen für ${tagName(S.waehle)}</b><p style="margin:8px 0 0"><button data-a="abbrechen">Abbrechen</button></p></div>`:''}
   <div class="suchfeld"><input id="suche" type="search" placeholder="Titel oder Zutat suchen" aria-label="Suchen" value="${esc(S.suche)}"><button id="leeren" data-a="leeren" aria-label="Suche leeren" ${S.suche?'':'hidden'}>✕</button></div>
-  <div class="rolle">${Object.entries(FILTER).map(([k,v])=>`<button data-a="filter" data-v="${k}" class="${S.filter===k?'an':''}">${v[0]}</button>`).join('')}</div>
+  <div class="rolle">${Object.entries(FILTER).map(([k,v])=>`<button data-a="filter" data-v="${k}" class="${an(k)?'an':''}" aria-pressed="${an(k)}">${v[0]}</button>`).join('')}</div>
   <div id="liste">${liste()}</div>`;
 }
 function liste(){
   if(!bereit())return '';
   if(!S.rezepte.length)return `<div class="karte"><b>Noch keine Rezepte</b><div class="neben">Schick mir Fotos oder PDFs im Chat, oder lege eins von Hand an.</div><p><button class="haupt" data-a="tab" data-v="neu">${ic('plus')}Erstes Rezept</button></p></div>`;
   const q=norm(S.suche);
-  const alle=S.rezepte.filter(r=>FILTER[S.filter][1](r)&&norm(r.titel+' '+r.zutaten).includes(q)).sort((a,b)=>a.titel.localeCompare(b.titel,'de'));
+  const alle=S.rezepte.filter(r=>passt(r)&&norm(r.titel+' '+r.zutaten).includes(q)).sort((a,b)=>a.titel.localeCompare(b.titel,'de'));
   const buchstaben=[...new Set(alle.map(anfang))].sort();
   const wahl=buchstaben.includes(S.buchstabe)?S.buchstabe:'';
   const l=wahl?alle.filter(r=>anfang(r)===wahl):alle;
@@ -424,14 +427,14 @@ document.addEventListener('click',async ev=>{
   if(a!=='loesche')S.loeschen=false;
   if(a!=='plan')S.mischen=false;
   if(a==='tab'){S.lieferAuf=false;S.einAuf=''}
-  if(a==='tab'||a==='aussuchen'){S.suche='';S.buchstabe='';S.filter='alle'}
+  if(a==='tab'||a==='aussuchen'){S.suche='';S.buchstabe='';S.filter=[]}
   if(a==='leeren'){S.suche='';S.buchstabe='';const f=$('#suche');f.value='';b.hidden=true;$('#liste').innerHTML=liste();rolle();return f.focus()}
   if(a!=='trennfrage')S.trennFrage=false;
   if(!['wahl','vzurueck','spaeter','mit','vorziehen','ohnerest','nachholen','frueher'].includes(a))S.verschoben=S.zurueckPlan=null;
   if(['tab','oeffne','aussuchen','nicht','spaeter','vorziehen','ohnerest','nachholen','frueher'].includes(a))S.wahlTag=null;
   if(a==='hinzu'){S.entwurf={titel:'',portionen:'',dauer:'',zutaten:'',schritte:'',notiz:'',reichtTage:2,sterne:0,bild:null};S.meldung='';S.tab='neu';zeichne();return scrollTo(0,0)}
   if(a==='tab'){S.tab=v;S.offen=null;S.waehle=null;if(!S.busy)S.meldung='';scrollTo(0,0)}
-  else if(a==='filter')S.filter=v;
+  else if(a==='filter')S.filter=v==='alle'?[]:S.filter.includes(v)?S.filter.filter(x=>x!==v):[...S.filter,v];
   else if(a==='oeffne'){S.von={tab:S.tab,y:scrollY};if(S.tab!=='rezepte'||!S.folge.includes(v))S.folge=[...S.rezepte].sort((a,b)=>a.titel.localeCompare(b.titel,'de')).map(r=>r.id);S.tab='rezepte';S.offen=v;S.meldung='';zeichne();return scrollTo(0,0)}
   else if(a==='zurueck'){const h=S.von||{tab:'rezepte',y:0};S.tab=h.tab;S.offen=null;S.meldung='';zeichne();return scrollTo(0,h.y)}
   else if(['wocheNr','lieferauf','liefer','joghurt','obst','habich','vorrat','kopieren','frost'].includes(a))return einkaufAktion(a,v);

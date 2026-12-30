@@ -237,6 +237,11 @@ const FILTER={alle:['Alle',()=>1],s5:['5 Sterne',r=>r.sterne===5],s4:['4 Sterne'
 const an=k=>k==='alle'?!S.filter.length:S.filter.includes(k);
 /* Kategorien ergänzen sich, Bewertungen ergänzen sich; zwischen beiden Gruppen gilt UND. */
 const passt=r=>{const a=S.filter.filter(k=>ARTFILTER[k]),st=S.filter.filter(k=>FILTER[k]);return (!a.length||a.includes(art(r)))&&(!st.length||st.some(k=>FILTER[k][1](r)))};
+const katWahl=()=>S.filter.filter(k=>ARTFILTER[k]);
+function katBlatt(){
+  const n=S.rezepte.filter(passt).length,st=S.filter.filter(k=>FILTER[k]);
+  return `<div class="blattkopf"><h2>Kategorie</h2><button data-a="katzu" aria-label="Schließen">✕</button></div><div class="chips">${Object.entries(ARTFILTER).map(([k,v])=>chip(k,`${v} <small>${S.rezepte.filter(r=>art(r)===k&&(!st.length||st.some(f=>FILTER[f][1](r)))).length}</small>`)).join('')}</div><button class="haupt" data-a="katzu">${n} ${n===1?'Rezept':'Rezepte'} zeigen</button>`;
+}
 const chip=(k,t)=>`<button data-a="filter" data-v="${k}" class="${an(k)?'an':''}" aria-pressed="${an(k)}">${t}</button>`;
 const norm=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const anfang=r=>{const c=norm(r.titel).replace(/[^a-z0-9]/g,'').charAt(0);return /[a-z]/.test(c)?c.toUpperCase():'#'};
@@ -244,8 +249,7 @@ function vRezepte(){
   if(S.offen&&rz(S.offen))return vDetail(rz(S.offen));
   return `${S.waehle?`<div class="karte" style="border:1px solid var(--akzent);margin:0 0 12px"><b>Aussuchen für ${tagName(S.waehle)}</b><p style="margin:8px 0 0"><button data-a="abbrechen">Abbrechen</button></p></div>`:''}
   <div class="suchfeld"><input id="suche" type="search" placeholder="Titel oder Zutat suchen" aria-label="Suchen" value="${esc(S.suche)}"><button id="leeren" data-a="leeren" aria-label="Suche leeren" ${S.suche?'':'hidden'}>✕</button></div>
-  <div class="rolle" role="group" aria-label="Bewertung">${Object.entries(FILTER).map(([k,v])=>chip(k,v[0])).join('')}</div>
-  <div class="rolle" role="group" aria-label="Kategorie">${Object.entries(ARTFILTER).map(([k,v])=>chip(k,v)).join('')}</div>
+  <div class="filter" role="group" aria-label="Filter">${[['s5','★ 5'],['s4','★ 4'],['s3','★ 3'],['neu','Neu']].map(([k,t])=>chip(k,t)).join('')}<button data-a="kat" class="${katWahl().length?'an':''}">Kategorie</button></div>
   <div id="liste">${liste()}</div>`;
 }
 function liste(){
@@ -258,7 +262,7 @@ function liste(){
   const l=wahl?alle.filter(r=>anfang(r)===wahl):alle;
   S.folge=l.map(r=>r.id);
   return `<div class="rolle eng" role="group" aria-label="Nach Buchstabe">${['',...buchstaben].map(b=>`<button data-a="abc" data-v="${b}" class="${wahl===b?'an':''}">${b||'A–Z'}</button>`).join('')}</div>
-  <p class="neben" style="margin:12px 0 0">${l.length} ${l.length===1?'Rezept':'Rezepte'}</p>`+(l.length?`<div class="liste">${l.map(r=>`<button data-a="oeffne" data-v="${esc(r.id)}"><span class="mitte"><b>${esc(r.titel)}</b><small class="neben">${KATEGORIE[art(r)]} · ${r.sterne?sterne(r.sterne)+' · ':'Nie gekocht · '}${r.reichtTage} ${r.reichtTage>1?'Tage':'Tag'}${r.dauer?' · '+esc(r.dauer)+' Min.':''}</small></span>${ic('pfeil','pfeil')}</button>`).join('')}</div>`:'<p class="neben">Nichts gefunden.</p>');
+  <p class="neben" style="margin:12px 0 0">${l.length} ${l.length===1?'Rezept':'Rezepte'}${katWahl().length?' · '+katWahl().map(k=>ARTFILTER[k]).join(', '):''}${S.filter.length?' · <button class="ruecksetzen" data-a="filter" data-v="alle">Filter zurücksetzen</button>':''}</p>`+(l.length?`<div class="liste">${l.map(r=>`<button data-a="oeffne" data-v="${esc(r.id)}"><span class="mitte"><b>${esc(r.titel)}</b><small class="neben">${KATEGORIE[art(r)]} · ${r.sterne?sterne(r.sterne)+' · ':'Nie gekocht · '}${r.reichtTage} ${r.reichtTage>1?'Tage':'Tag'}${r.dauer?' · '+esc(r.dauer)+' Min.':''}</small></span>${ic('pfeil','pfeil')}</button>`).join('')}</div>`:'<p class="neben">Nichts gefunden.</p>');
 }
 const wahlSterne=n=>`<div class="wahl" role="group" aria-label="Bewertung">${[1,2,3,4,5].map(i=>`<button data-a="stern" data-v="${i}" class="${i<=n?'voll':''}" aria-label="${i} Sterne">★</button>`).join('')}</div><div class="neben">${n?'Erneut auf denselben Stern tippen entfernt die Bewertung.':'Noch nie gekocht – keine Bewertung.'}</div>`;
 const zeilen=t=>String(t||'').split('\n').map(s=>s.trim()).filter(Boolean).map(s=>`<li>${esc(s)}</li>`).join('');
@@ -370,7 +374,7 @@ function setzeOrt(wert){
   if(S.verschoben)S.wahlTag=null;
 }
 function zeigeBlatt(){
-  const b=$('#blatt'),html=token&&S.tab==='plan'&&S.wahlTag?tagBlatt(S.wahlTag):'';
+  const b=$('#blatt'),html=!token?'':S.tab==='plan'&&S.wahlTag?tagBlatt(S.wahlTag):S.tab==='rezepte'&&S.filterBlatt&&!S.offen?katBlatt():'';
   if(html){b.innerHTML=html;if(!b.open)b.showModal()}else if(b.open)b.close();
 }
 /* Leisten zum Wischen: das Ausgewählte bleibt sichtbar. */
@@ -420,7 +424,7 @@ function zeichne(){
   $('#nav').style.display=token?'':'none';$('#gear').hidden=!token;$('#gear').className=S.tab==='ein'?'an':'';$('#plus').hidden=!token||!S.geladen||S.tab!=='rezepte'||!!S.offen||!!S.waehle;
   rolle();zeigeBlatt();
 }
-$('#blatt').addEventListener('close',()=>{if(!$('#blatt').open)S.wahlTag=null});
+$('#blatt').addEventListener('close',()=>{if(!$('#blatt').open){S.wahlTag=null;if(S.filterBlatt){S.filterBlatt=false;zeichne()}}});
 $('#blatt').addEventListener('click',e=>{if(e.target===e.currentTarget){const r=e.target.getBoundingClientRect();if(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)e.target.close()}});
 
 /* ---------- Bedienung ---------- */
@@ -432,7 +436,7 @@ document.addEventListener('click',async ev=>{
   if(a!=='loesche')S.loeschen=false;
   if(a!=='plan')S.mischen=false;
   if(a==='tab'){S.lieferAuf=false;S.einAuf=''}
-  if(a==='tab'||a==='aussuchen'){S.suche='';S.buchstabe='';S.filter=[]}
+  if(a==='tab'||a==='aussuchen'){S.suche='';S.buchstabe='';S.filter=a==='aussuchen'?['haupt']:[];S.filterBlatt=false}
   if(a==='leeren'){S.suche='';S.buchstabe='';const f=$('#suche');f.value='';b.hidden=true;$('#liste').innerHTML=liste();rolle();return f.focus()}
   if(a!=='trennfrage')S.trennFrage=false;
   if(!['wahl','vzurueck','spaeter','mit','vorziehen','ohnerest','nachholen','frueher'].includes(a))S.verschoben=S.zurueckPlan=null;
@@ -443,6 +447,8 @@ document.addEventListener('click',async ev=>{
   else if(a==='oeffne'){S.von={tab:S.tab,y:scrollY};if(S.tab!=='rezepte'||!S.folge.includes(v))S.folge=[...S.rezepte].sort((a,b)=>a.titel.localeCompare(b.titel,'de')).map(r=>r.id);S.tab='rezepte';S.offen=v;S.meldung='';zeichne();return scrollTo(0,0)}
   else if(a==='zurueck'){const h=S.von||{tab:'rezepte',y:0};S.tab=h.tab;S.offen=null;S.meldung='';zeichne();return scrollTo(0,h.y)}
   else if(['wocheNr','lieferauf','liefer','joghurt','obst','habich','vorrat','kopieren','frost'].includes(a))return einkaufAktion(a,v);
+  else if(a==='kat')S.filterBlatt=true;
+  else if(a==='katzu')S.filterBlatt=false;
   else if(a==='abc'){S.buchstabe=v;$('#liste').innerHTML=liste();return rolle()}
   else if(a==='aussuchen'){S.waehle=v;S.planY=scrollY;S.tab='rezepte';S.offen=null;scrollTo(0,0)}
   else if(a==='abbrechen'){S.waehle=null;S.tab='plan';zeichne();return scrollTo(0,S.planY||0)}

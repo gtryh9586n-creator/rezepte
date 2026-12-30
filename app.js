@@ -230,7 +230,7 @@ function verschiebenZurueck(){
 /* ---------- Ansichten ---------- */
 const sterne=n=>n?`<span class="sterne" aria-label="${n} von 5 Sternen">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`:'<span class="neben">Noch nicht gekocht</span>';
 const bild=()=>'';
-const FILTER={alle:['Alle',()=>1],haupt:['Hauptgerichte',r=>r.imPlan!==false],top:['Lieblinge',r=>r.sterne>=4],ok:['Bis 3 Sterne',r=>r.sterne>0&&r.sterne<4],neu:['Nie gekocht',r=>!r.sterne]};
+const FILTER={alle:['Alle',()=>1],haupt:['Hauptgerichte',r=>r.imPlan!==false],s5:['5 Sterne',r=>r.sterne===5],s4:['4 Sterne',r=>r.sterne===4],s3:['3 Sterne',r=>r.sterne===3],neu:['Nie gekocht',r=>!r.sterne]};
 const norm=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const anfang=r=>{const c=norm(r.titel).replace(/[^a-z0-9]/g,'').charAt(0);return /[a-z]/.test(c)?c.toUpperCase():'#'};
 function vRezepte(){
